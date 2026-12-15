@@ -113,14 +113,9 @@ jobs:
         if: failure() && steps.build.outcome == 'failure'
         run: bash scripts/ci/annotate-errors.sh "$RUNNER_TEMP/build.log" "App build"
 
-      - name: Check engine linkage
-        run: |
-          app="build/DerivedData/Build/Products/Debug-iphonesimulator/torrentdown.app/torrentdown"
-          if nm "$app" 2>/dev/null | grep -q 'libtorrent'; then
-            echo "libtorrent is linked into the app"
-          else
-            echo "::warning title=Engine::libtorrent symbols not found in the app binary (stub engine)"
-          fi
+      - name: Check engine linkage (simulator build)
+        if: steps.libtorrent.outcome == 'success'
+        run: bash scripts/ci/check-engine.sh build/DerivedData/Build/Products/Debug-iphonesimulator/torrentdown.app
 
       - name: Run tests (simulator)
         id: test
@@ -163,6 +158,10 @@ jobs:
           cp -R build/torrentdown.xcarchive/Products/Applications/torrentdown.app build/ipa/Payload/
           (cd build/ipa && zip -qry ../torrentdown-unsigned.ipa Payload)
           ls -lh build/torrentdown-unsigned.ipa
+
+      - name: Check engine linkage (device build)
+        if: steps.libtorrent.outcome == 'success' && steps.ipa.outcome == 'success'
+        run: bash scripts/ci/check-engine.sh build/torrentdown.xcarchive/Products/Applications/torrentdown.app
 
       - name: Annotate archive errors
         if: failure() && steps.ipa.outcome == 'failure'
