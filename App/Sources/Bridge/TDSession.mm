@@ -524,7 +524,9 @@ TDEvent *makeEvent(TDEventKind kind, std::string const& hash) {
             for (lt::announce_endpoint const& ep : ae.endpoints) {
                 for (lt::announce_infohash const& ih : ep.info_hashes) {
                     if (ih.updating) updating = true;
-                    if (ih.is_working()) working = true;
+                    // is_working() is only available with deprecated APIs; this is its definition
+                    // restricted to trackers that actually answered.
+                    if (ih.fails == 0 && ih.start_sent) working = true;
                     if (ih.fails > 0) failed = true;
                     if (ih.start_sent || ih.fails > 0) contacted = true;
                     if (ih.last_error) message = ih.last_error.message();

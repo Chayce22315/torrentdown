@@ -42,7 +42,8 @@ jobs:
           brew install xcodegen
 
       - name: Restore libtorrent cache
-        uses: actions/cache@v4
+        id: lt-cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             Vendor/libtorrent
@@ -55,6 +56,16 @@ jobs:
         run: |
           set -o pipefail
           bash scripts/build-libtorrent.sh 2>&1 | tee "$RUNNER_TEMP/libtorrent.log"
+
+      # Saved right away so later failures (app compile errors) don't force a rebuild.
+      - name: Save libtorrent cache
+        if: steps.libtorrent.outcome == 'success' && steps.lt-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            Vendor/libtorrent
+            Vendor/boost
+          key: libtorrent-v2-${{ runner.os }}-${{ hashFiles('scripts/build-libtorrent.sh') }}
 
       - name: Annotate libtorrent errors
         if: steps.libtorrent.outcome == 'failure'
