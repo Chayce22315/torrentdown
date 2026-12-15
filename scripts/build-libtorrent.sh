@@ -10,6 +10,8 @@ set -euo pipefail
 LIBTORRENT_VERSION="${LIBTORRENT_VERSION:-v2.0.11}"
 BOOST_VERSION="${BOOST_VERSION:-1.86.0}"
 IOS_DEPLOYMENT_TARGET="${IOS_DEPLOYMENT_TARGET:-17.0}"
+# The simulator slice matches the build machine (arm64 on Apple silicon, x86_64 on Intel).
+SIM_ARCH="${SIM_ARCH:-$(uname -m)}"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VENDOR="$ROOT/Vendor"
@@ -18,7 +20,7 @@ OUT="$VENDOR/libtorrent"
 BOOST_OUT="$VENDOR/boost"
 XCCONFIG="$ROOT/Config/Libtorrent.generated.xcconfig"
 STAMP="$OUT/.stamp"
-STAMP_VALUE="libtorrent=$LIBTORRENT_VERSION boost=$BOOST_VERSION ios=$IOS_DEPLOYMENT_TARGET"
+STAMP_VALUE="libtorrent=$LIBTORRENT_VERSION boost=$BOOST_VERSION ios=$IOS_DEPLOYMENT_TARGET sim=$SIM_ARCH"
 JOBS="$(sysctl -n hw.ncpu 2>/dev/null || echo 4)"
 
 if [[ "$(uname)" != "Darwin" ]]; then
@@ -40,7 +42,8 @@ write_xcconfig() {
     defs="$defs
 $(sed -n 's/^Cflags://p' "$pc" | tr ' ' '\n' | grep '^-D' | sed 's/^-D//' || true)"
   fi
-  local flags
+  local flags excluded
+  if [[ "$SIM_ARCH" == "arm64" ]]; then excluded="x86_64"; else excluded="arm64"; fi
   flags="$(echo "$defs" | sed '/^$/d' | sort -u | sed 's/^/-D/' | tr '\n' ' ')"
   echo "libtorrent public definitions: $flags"
 
@@ -53,6 +56,8 @@ LIBRARY_SEARCH_PATHS[sdk=iphoneos*] = \$(inherited) "\$(TD_VENDOR_DIR)/libtorren
 LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*] = \$(inherited) "\$(TD_VENDOR_DIR)/libtorrent/simulator/lib"
 OTHER_LDFLAGS = \$(inherited) -ltorrent-rasterbar -liconv -framework SystemConfiguration -framework CoreFoundation -framework Security
 OTHER_CPLUSPLUSFLAGS = \$(inherited) -DTD_HAS_LIBTORRENT=1 $flags
+// The simulator library only contains $SIM_ARCH.
+EXCLUDED_ARCHS[sdk=iphonesimulator*] = $excluded
 XC
   echo "Wrote $XCCONFIG"
 }
@@ -119,7 +124,7 @@ build_slice() {
 }
 
 build_slice device iphoneos arm64
-build_slice simulator iphonesimulator arm64
+build_slice simulator iphonesimulator "$SIM_ARCH"
 
 rm -rf "$WORK"
 echo "$STAMP_VALUE" > "$STAMP"

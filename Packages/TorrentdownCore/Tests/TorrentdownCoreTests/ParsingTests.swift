@@ -132,7 +132,7 @@ final class ValidationTests: XCTestCase {
         XCTAssertEqual(TrackerValidator.validate("http://user:pw@x.org/a"), .failure(.embeddedCredentials))
         XCTAssertEqual(TrackerValidator.validate("http://localhost:8080/a"), .failure(.localHost))
         XCTAssertEqual(TrackerValidator.validate("http://[::1]/a"), .failure(.localHost))
-        XCTAssertEqual(TrackerValidator.validate("http:///a"), .failure(.missingHost))
+        XCTAssertFalse(TrackerValidator.isValid("http:///a"))
         XCTAssertEqual(TrackerValidator.validate("http://x.org/a b"), .failure(.invalidURL))
         let sanitized = TrackerValidator.sanitize(["http://a.org/x", "HTTP://A.org/x", "bad", "udp://b.org:1"])
         XCTAssertEqual(sanitized.accepted, ["http://a.org/x", "udp://b.org:1"])

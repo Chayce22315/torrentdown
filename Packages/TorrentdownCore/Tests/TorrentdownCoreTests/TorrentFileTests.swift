@@ -82,9 +82,12 @@ final class TorrentFileTests: XCTestCase {
                                         "piece length": .integer(16_384)])
         let preview = try TorrentFileParser.parse(makeTorrent(info: info))
         XCTAssertNil(preview.infoHashV1)
-        XCTAssertEqual(preview.infoHashV2?.count, 64)
         XCTAssertEqual(preview.files.map(\.path), ["V2/b.bin", "V2/dir/a.bin"])
         XCTAssertEqual(preview.totalSize, 12)
+        #if canImport(CryptoKit)
+        // SHA-256 comes from CryptoKit, which only exists on Apple platforms.
+        XCTAssertEqual(preview.infoHashV2?.count, 64)
         XCTAssertEqual(preview.infoHashKey.count, 40)
+        #endif
     }
 }

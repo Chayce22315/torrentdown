@@ -12,25 +12,33 @@ concurrency:
 
 jobs:
   core-tests:
-    name: Core package tests
-    runs-on: macos-15
+    # Linux runners start quickly; the iOS job also runs these tests on macOS.
+    name: Core package tests (Linux)
+    runs-on: ubuntu-latest
+    container: swift:6.0
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - name: Toolchain
-        run: xcodebuild -version && swift --version
+        run: swift --version
       - name: swift test
-        working-directory: Packages/TorrentdownCore
         run: |
           set -o pipefail
-          swift test 2>&1 | tee "$RUNNER_TEMP/core-tests.log"
+          cd Packages/TorrentdownCore
+          swift test 2>&1 | tee /tmp/core-tests.log
       - name: Annotate failures
         if: failure()
-        run: bash scripts/ci/annotate-errors.sh "$RUNNER_TEMP/core-tests.log" "Core tests"
+        run: bash scripts/ci/annotate-errors.sh /tmp/core-tests.log "Core tests (Linux)"
 
   ios:
-    name: iOS app (libtorrent, build, test, unsigned IPA)
-    runs-on: macos-15
+    # Runs on both Apple-silicon and Intel macOS runners so a capacity shortage
+    # in one pool doesn't block results.
+    name: iOS app (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
@@ -48,7 +56,18 @@ jobs:
           path: |
             Vendor/libtorrent
             Vendor/boost
-          key: libtorrent-v2-${{ runner.os }}-${{ hashFiles('scripts/build-libtorrent.sh') }}
+          key: libtorrent-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-libtorrent.sh') }}
+
+      - name: Core package tests (macOS)
+        id: coretests
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          swift test --package-path Packages/TorrentdownCore 2>&1 | tee "$RUNNER_TEMP/core-tests.log"
+
+      - name: Annotate core test failures
+        if: steps.coretests.outcome == 'failure'
+        run: bash scripts/ci/annotate-errors.sh "$RUNNER_TEMP/core-tests.log" "Core tests (macOS)"
 
       - name: Build libtorrent for iOS
         id: libtorrent
@@ -65,7 +84,7 @@ jobs:
           path: |
             Vendor/libtorrent
             Vendor/boost
-          key: libtorrent-v2-${{ runner.os }}-${{ hashFiles('scripts/build-libtorrent.sh') }}
+          key: libtorrent-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-libtorrent.sh') }}
 
       - name: Annotate libtorrent errors
         if: steps.libtorrent.outcome == 'failure'
@@ -150,9 +169,15 @@ jobs:
         if: steps.ipa.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: torrentdown-unsigned-ipa
+          name: torrentdown-unsigned-ipa-${{ matrix.runner }}
           path: build/torrentdown-unsigned.ipa
           if-no-files-found: error
+
+      - name: Require passing core tests
+        if: steps.coretests.outcome != 'success'
+        run: |
+          echo "::error title=Core tests::Core package tests failed on macOS."
+          exit 1
 
       - name: Require real engine
         if: steps.libtorrent.outcome != 'success'
