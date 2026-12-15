@@ -111,8 +111,8 @@ public struct MagnetLink: Equatable, Sendable {
     /// to the engine, so rejected trackers are never contacted.
     public var canonicalURI: String {
         var parts: [String] = []
-        if let v1 { parts.append("xt=urn:btih:\(v1)") }
-        if let v2 { parts.append("xt=urn:btmh:1220\(v2)") }
+        if let v1 = infoHashV1 { parts.append("xt=urn:btih:\(v1)") }
+        if let v2 = infoHashV2 { parts.append("xt=urn:btmh:1220\(v2)") }
         if let displayName { parts.append("dn=\(Self.encode(displayName))") }
         if let exactLength { parts.append("xl=\(exactLength)") }
         for t in trackers { parts.append("tr=\(Self.encode(t))") }
