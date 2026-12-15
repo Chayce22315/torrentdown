@@ -27,3 +27,124 @@ jobs:
       - name: Annotate failures
         if: failure()
         run: bash scripts/ci/annotate-errors.sh "$RUNNER_TEMP/core-tests.log" "Core tests"
+
+  ios:
+    name: iOS app (libtorrent, build, test, unsigned IPA)
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          cmake --version | head -n 1
+          brew install xcodegen
+
+      - name: Restore libtorrent cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            Vendor/libtorrent
+            Vendor/boost
+          key: libtorrent-v2-${{ runner.os }}-${{ hashFiles('scripts/build-libtorrent.sh') }}
+
+      - name: Build libtorrent for iOS
+        id: libtorrent
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          bash scripts/build-libtorrent.sh 2>&1 | tee "$RUNNER_TEMP/libtorrent.log"
+
+      - name: Annotate libtorrent errors
+        if: steps.libtorrent.outcome == 'failure'
+        run: |
+          tail -n 80 "$RUNNER_TEMP/libtorrent.log"
+          bash scripts/ci/annotate-errors.sh "$RUNNER_TEMP/libtorrent.log" "libtorrent build"
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build app (simulator)
+        id: build
+        run: |
+          set +e
+          xcodebuild build -project torrentdown.xcodeproj -scheme torrentdown -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/build.log" 2>&1
+          status=$?
+          grep -E '(error:|\*\* BUILD)' "$RUNNER_TEMP/build.log" | head -n 100
+          exit $status
+
+      - name: Annotate build errors
+        if: failure() && steps.build.outcome == 'failure'
+        run: bash scripts/ci/annotate-errors.sh "$RUNNER_TEMP/build.log" "App build"
+
+      - name: Check engine linkage
+        run: |
+          app="build/DerivedData/Build/Products/Debug-iphonesimulator/torrentdown.app/torrentdown"
+          if nm "$app" 2>/dev/null | grep -q 'libtorrent'; then
+            echo "libtorrent is linked into the app"
+          else
+            echo "::warning title=Engine::libtorrent symbols not found in the app binary (stub engine)"
+          fi
+
+      - name: Run tests (simulator)
+        id: test
+        run: |
+          set +e
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          for runtime in sorted(devices, reverse=True):
+              if "iOS" not in runtime:
+                  continue
+              for d in devices[runtime]:
+                  if d["name"].startswith("iPhone"):
+                      print(d["udid"]); sys.exit(0)
+          ')
+          echo "Simulator: $udid"
+          xcodebuild test -project torrentdown.xcodeproj -scheme torrentdown -configuration Debug \
+            -destination "id=$udid" -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/test.log" 2>&1
+          status=$?
+          grep -E '(error:|Test Case .*(passed|failed)|Executed|\*\* TEST)' "$RUNNER_TEMP/test.log" | tail -n 80
+          exit $status
+
+      - name: Annotate test failures
+        if: failure() && steps.test.outcome == 'failure'
+        run: bash scripts/ci/annotate-errors.sh "$RUNNER_TEMP/test.log" "App tests"
+
+      - name: Build unsigned IPA
+        id: ipa
+        run: |
+          set +e
+          xcodebuild archive -project torrentdown.xcodeproj -scheme torrentdown -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/torrentdown.xcarchive \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > "$RUNNER_TEMP/archive.log" 2>&1
+          status=$?
+          grep -E '(error:|\*\* ARCHIVE)' "$RUNNER_TEMP/archive.log" | head -n 50
+          [ $status -eq 0 ] || exit $status
+          mkdir -p build/ipa/Payload
+          cp -R build/torrentdown.xcarchive/Products/Applications/torrentdown.app build/ipa/Payload/
+          (cd build/ipa && zip -qry ../torrentdown-unsigned.ipa Payload)
+          ls -lh build/torrentdown-unsigned.ipa
+
+      - name: Annotate archive errors
+        if: failure() && steps.ipa.outcome == 'failure'
+        run: bash scripts/ci/annotate-errors.sh "$RUNNER_TEMP/archive.log" "Archive"
+
+      - name: Upload unsigned IPA
+        if: steps.ipa.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: torrentdown-unsigned-ipa
+          path: build/torrentdown-unsigned.ipa
+          if-no-files-found: error
+
+      - name: Require real engine
+        if: steps.libtorrent.outcome != 'success'
+        run: |
+          echo "::error title=Engine::libtorrent failed to build, so this app build only contains the non-functional engine stub."
+          exit 1

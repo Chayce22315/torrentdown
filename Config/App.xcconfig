@@ -1,0 +1,5 @@
+// Build settings for the torrentdown app target.
+// scripts/build-libtorrent.sh generates Libtorrent.generated.xcconfig, which adds
+// libtorrent's headers, libraries and ABI definitions. Without it the app still
+// builds, but with a non-functional engine stub (clearly reported in the UI).
+#include? "Libtorrent.generated.xcconfig"
