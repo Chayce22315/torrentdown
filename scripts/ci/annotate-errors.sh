@@ -7,11 +7,17 @@ log="$1"
 title="${2:-Build errors}"
 [ -f "$log" ] || exit 0
 
-errors=$(grep -E '(: error: |: fatal error: |^error: |CMake Error|ld: |Undefined symbols|clang: error|xcodebuild: error|\*\* (BUILD|TEST|ARCHIVE) FAILED|Test Case .* failed|XCTAssert.*failed|: failed - )' "$log" \
+errors=$(grep -E '(: error: |: fatal error: |^error: |CMake Error|Could NOT find|ld: |Undefined symbols|clang: error|xcodebuild: error|^curl: |^fatal: |\*\* (BUILD|TEST|ARCHIVE) FAILED|Test Case .* failed|XCTAssert.*failed|: failed - )' "$log" \
   | sed -E "s#${GITHUB_WORKSPACE:-/nonexistent}/##g" \
   | awk '!seen[$0]++' | head -n 60)
 
-[ -n "$errors" ] || exit 0
+if [ -z "$errors" ]; then
+  # Nothing matched a known error format (e.g. a download or configure failure):
+  # report the end of the log instead so the cause is still visible.
+  tail_text=$(tail -n 40 "$log" | sed -e "s#${GITHUB_WORKSPACE:-/nonexistent}/##g" -e 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}')
+  echo "::error title=${title} (log tail)::${tail_text}"
+  exit 0
+fi
 
 # Individual annotations (GitHub shows at most 10 per step).
 echo "$errors" | head -n 10 | while IFS= read -r line; do
