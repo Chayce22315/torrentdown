@@ -71,13 +71,14 @@ final class HashingTests: XCTestCase {
 }
 
 final class MagnetLinkTests: XCTestCase {
-    let hash = "c9e15763f722f23e98a29decdfae341b98d53056"
+    // Not named "hash": on Apple platforms XCTestCase inherits NSObject.hash.
+    let sampleHash = "c9e15763f722f23e98a29decdfae341b98d53056"
 
     func testParsesHexMagnet() throws {
         let link = try MagnetLink.parse(
-            "magnet:?xt=urn:btih:\(hash.uppercased())&dn=Big+Buck%20Bunny&tr=udp%3A%2F%2Ftracker.example.org%3A1337&tr=javascript:alert(1)&tr=http://127.0.0.1/announce&xl=1024")
-        XCTAssertEqual(link.infoHashV1, hash)
-        XCTAssertEqual(link.infoHashKey, hash)
+            "magnet:?xt=urn:btih:\(sampleHash.uppercased())&dn=Big+Buck%20Bunny&tr=udp%3A%2F%2Ftracker.example.org%3A1337&tr=javascript:alert(1)&tr=http://127.0.0.1/announce&xl=1024")
+        XCTAssertEqual(link.infoHashV1, sampleHash)
+        XCTAssertEqual(link.infoHashKey, sampleHash)
         XCTAssertEqual(link.displayName, "Big Buck Bunny")
         XCTAssertEqual(link.trackers, ["udp://tracker.example.org:1337"])
         XCTAssertEqual(link.rejectedTrackers.count, 2)
@@ -86,12 +87,12 @@ final class MagnetLinkTests: XCTestCase {
 
     func testParsesBase32AndV2() throws {
         let b32 = try MagnetLink.parse("magnet:?xt=urn:btih:ZHQVOY7XELZD5GFCTXWN7LRUDOMNKMCW")
-        XCTAssertEqual(b32.infoHashV1, hash)
-        let v2hash = String(repeating: "ab", count: 32)
-        let v2 = try MagnetLink.parse("magnet:?xt=urn:btmh:1220\(v2hash)")
+        XCTAssertEqual(b32.infoHashV1, sampleHash)
+        let v2Hash = String(repeating: "ab", count: 32)
+        let v2 = try MagnetLink.parse("magnet:?xt=urn:btmh:1220\(v2Hash)")
         XCTAssertNil(v2.infoHashV1)
-        XCTAssertEqual(v2.infoHashV2, v2hash)
-        XCTAssertEqual(v2.infoHashKey, String(v2hash.prefix(40)))
+        XCTAssertEqual(v2.infoHashV2, v2Hash)
+        XCTAssertEqual(v2.infoHashKey, String(v2Hash.prefix(40)))
     }
 
     func testRejectsMalformed() {
@@ -104,22 +105,22 @@ final class MagnetLinkTests: XCTestCase {
         }
         XCTAssertThrowsError(try MagnetLink.parse("magnet:?xt=urn:btih:1234"))
         XCTAssertThrowsError(try MagnetLink.parse("magnet:?xt=urn:btmh:1220abcd"))
-        XCTAssertThrowsError(try MagnetLink.parse("magnet:?xt=urn:btih:\(hash)&xt=urn:btih:\(String(repeating: "0", count: 40))"))
-        XCTAssertThrowsError(try MagnetLink.parse("magnet:?xt=urn:btih:\(hash)&dn=" + String(repeating: "a", count: 20_000)))
+        XCTAssertThrowsError(try MagnetLink.parse("magnet:?xt=urn:btih:\(sampleHash)&xt=urn:btih:\(String(repeating: "0", count: 40))"))
+        XCTAssertThrowsError(try MagnetLink.parse("magnet:?xt=urn:btih:\(sampleHash)&dn=" + String(repeating: "a", count: 20_000)))
     }
 
     func testCanonicalURIDropsRejectedTrackersAndRoundTrips() throws {
-        let link = try MagnetLink.parse("magnet:?xt=urn:btih:\(hash)&dn=A%26B&tr=ftp://bad&tr=https://good.example/announce")
+        let link = try MagnetLink.parse("magnet:?xt=urn:btih:\(sampleHash)&dn=A%26B&tr=ftp://bad&tr=https://good.example/announce")
         let canonical = link.canonicalURI
         XCTAssertFalse(canonical.contains("ftp"))
         let reparsed = try MagnetLink.parse(canonical)
-        XCTAssertEqual(reparsed.infoHashV1, hash)
+        XCTAssertEqual(reparsed.infoHashV1, sampleHash)
         XCTAssertEqual(reparsed.displayName, "A&B")
         XCTAssertEqual(reparsed.trackers, ["https://good.example/announce"])
     }
 
     func testStripsControlCharactersFromName() throws {
-        let link = try MagnetLink.parse("magnet:?xt=urn:btih:\(hash)&dn=evil%0Aname%07")
+        let link = try MagnetLink.parse("magnet:?xt=urn:btih:\(sampleHash)&dn=evil%0Aname%07")
         XCTAssertEqual(link.displayName, "evilname")
     }
 }

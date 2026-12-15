@@ -96,6 +96,9 @@ build_slice() {
   local name="$1" sysroot="$2" archs="$3"
   local build="$WORK/build-$name"
   echo "=== Building libtorrent for $name ($sysroot, $archs) ==="
+  # The host's crypto libraries (e.g. Homebrew OpenSSL for macOS) must never be
+  # picked up for an iOS build, so those packages are disabled below. Without
+  # them libtorrent uses Apple's CommonCrypto for hashing.
   cmake -S "$WORK/libtorrent" -B "$build" \
     -G "Unix Makefiles" \
     -DCMAKE_SYSTEM_NAME=iOS \
@@ -113,7 +116,7 @@ build_slice() {
     -DBoost_INCLUDE_DIR="$BOOST_OUT" \
     -DBoost_NO_SYSTEM_PATHS=ON \
     -DBUILD_SHARED_LIBS=OFF \
-    -Dencryption=OFF \
+    -Dencryption=OFF     -DCMAKE_DISABLE_FIND_PACKAGE_OpenSSL=TRUE     -DCMAKE_DISABLE_FIND_PACKAGE_GnuTLS=TRUE     -DCMAKE_DISABLE_FIND_PACKAGE_LibGcrypt=TRUE \
     -Ddeprecated-functions=OFF \
     -Dbuild_tests=OFF \
     -Dbuild_examples=OFF \
