@@ -1,0 +1,19 @@
+# Xcode
+*.xcodeproj/
+!*.xcodeproj/project.xcworkspace/xcshareddata/
+xcuserdata/
+DerivedData/
+build/
+*.ipa
+*.xcarchive
+
+# SwiftPM
+.build/
+.swiftpm/
+Package.resolved
+
+# Vendored native builds (produced by scripts/build-libtorrent.sh)
+Vendor/
+Config/Libtorrent.generated.xcconfig
+
+.DS_Store
