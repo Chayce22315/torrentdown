@@ -67,7 +67,7 @@ struct DownloadsView: View {
                             }
                         }
                         .swipeActions(edge: .leading) { pauseResumeButton(record) }
-                        .contextMenu { contextMenu(record) }
+                        .contextMenu { rowMenu(record) }
                     }
                     .onMove(perform: moveHandler(records))
                 } header: {
@@ -150,7 +150,7 @@ struct DownloadsView: View {
     }
 
     @ViewBuilder
-    private func contextMenu(_ record: TransferRecord) -> some View {
+    private func rowMenu(_ record: TransferRecord) -> some View {
         pauseResumeButton(record)
         if record.intent == .queued || record.intent == .paused, !record.isComplete {
             Button { state.forceStart(record.id) } label: {

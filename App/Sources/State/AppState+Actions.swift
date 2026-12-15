@@ -46,6 +46,11 @@ extension AppState {
     }
 
     func importTorrentFile(at url: URL) {
+        // Files opened from other apps are copied by iOS into Documents/Inbox; remove our copy once read.
+        let inbox = storage.documentsURL.appendingPathComponent("Inbox").standardizedFileURL.path + "/"
+        defer {
+            if url.standardizedFileURL.path.hasPrefix(inbox) { try? FileManager.default.removeItem(at: url) }
+        }
         do {
             let data = try storage.readExternalFile(url, maxBytes: TorrentFileParser.maxFileSize)
             pendingImport = .torrentFile(data: data, preview: try inspectTorrent(data))

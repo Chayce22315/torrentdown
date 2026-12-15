@@ -21,13 +21,14 @@ struct MagnetEntrySheet: View {
                         .font(.callout.monospaced())
                         .focused($focused)
                         .onChange(of: text) { _, _ in error = nil }
-                    if UIPasteboard.general.hasStrings {
-                        Button {
-                            text = UIPasteboard.general.string ?? ""
-                        } label: {
-                            Label("Paste", systemImage: "doc.on.clipboard")
+                    // PasteButton reads the clipboard only when tapped, without iOS's paste prompt.
+                    PasteButton(payloadType: String.self) { strings in
+                        guard let first = strings.first else { return }
+                        DispatchQueue.main.async {
+                            text = first.trimmingCharacters(in: .whitespacesAndNewlines)
                         }
                     }
+                    .labelStyle(.titleAndIcon)
                 } header: {
                     Text("Magnet Link")
                 } footer: {

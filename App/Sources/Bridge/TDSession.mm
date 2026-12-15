@@ -1,3 +1,41 @@
+// Apple's AssertMacros.h defines check()/verify() macros that clash with Boost.
+#define __ASSERT_MACROS_DEFINE_VERSIONS_WITHOUT_UNDERSCORES 0
+
+// C++ headers come before any Objective-C headers to avoid macro clashes.
+#if defined(TD_HAS_LIBTORRENT) && __has_include(<libtorrent/session.hpp>)
+#define TD_LIBTORRENT_ENABLED 1
+
+#include <libtorrent/add_torrent_params.hpp>
+#include <libtorrent/alert_types.hpp>
+#include <libtorrent/announce_entry.hpp>
+#include <libtorrent/bencode.hpp>
+#include <libtorrent/create_torrent.hpp>
+#include <libtorrent/error_code.hpp>
+#include <libtorrent/fingerprint.hpp>
+#include <libtorrent/info_hash.hpp>
+#include <libtorrent/magnet_uri.hpp>
+#include <libtorrent/read_resume_data.hpp>
+#include <libtorrent/session.hpp>
+#include <libtorrent/session_params.hpp>
+#include <libtorrent/settings_pack.hpp>
+#include <libtorrent/torrent_handle.hpp>
+#include <libtorrent/torrent_info.hpp>
+#include <libtorrent/torrent_status.hpp>
+#include <libtorrent/version.hpp>
+#include <libtorrent/write_resume_data.hpp>
+
+#include <algorithm>
+#include <exception>
+#include <iterator>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <unordered_map>
+#include <vector>
+#else
+#define TD_LIBTORRENT_ENABLED 0
+#endif
+
 #import "TDSession.h"
 
 NSErrorDomain const TDSessionErrorDomain = @"TDSessionErrorDomain";
@@ -46,35 +84,7 @@ static NSError *TDMakeError(NSInteger code, NSString *message) {
 }
 @end
 
-#if defined(TD_HAS_LIBTORRENT) && __has_include(<libtorrent/session.hpp>)
-
-#include <libtorrent/add_torrent_params.hpp>
-#include <libtorrent/alert_types.hpp>
-#include <libtorrent/announce_entry.hpp>
-#include <libtorrent/bencode.hpp>
-#include <libtorrent/create_torrent.hpp>
-#include <libtorrent/error_code.hpp>
-#include <libtorrent/fingerprint.hpp>
-#include <libtorrent/info_hash.hpp>
-#include <libtorrent/magnet_uri.hpp>
-#include <libtorrent/read_resume_data.hpp>
-#include <libtorrent/session.hpp>
-#include <libtorrent/session_params.hpp>
-#include <libtorrent/settings_pack.hpp>
-#include <libtorrent/torrent_handle.hpp>
-#include <libtorrent/torrent_info.hpp>
-#include <libtorrent/torrent_status.hpp>
-#include <libtorrent/version.hpp>
-#include <libtorrent/write_resume_data.hpp>
-
-#include <algorithm>
-#include <exception>
-#include <iterator>
-#include <memory>
-#include <mutex>
-#include <string>
-#include <unordered_map>
-#include <vector>
+#if TD_LIBTORRENT_ENABLED
 
 namespace {
 
