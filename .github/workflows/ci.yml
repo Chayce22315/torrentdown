@@ -46,7 +46,11 @@ jobs:
         run: |
           xcodebuild -version
           cmake --version | head -n 1
-          brew install xcodegen
+          # Prebuilt XcodeGen release (Homebrew builds from source on Intel runners, which takes minutes).
+          curl -fsSL --retry 4 -o "$RUNNER_TEMP/xcodegen.zip"             https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen"
+          echo "$RUNNER_TEMP/xcodegen/xcodegen/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/xcodegen/xcodegen/bin/xcodegen" --version
 
       - name: Restore libtorrent cache
         id: lt-cache
