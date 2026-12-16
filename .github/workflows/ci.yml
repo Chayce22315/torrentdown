@@ -169,6 +169,18 @@ jobs:
         if: steps.libtorrent.outcome == 'success' && steps.ipa.outcome == 'success'
         run: bash scripts/ci/check-engine.sh build/torrentdown.xcarchive/Products/Applications/torrentdown.app
 
+      - name: Check Live Activity extension is embedded
+        if: steps.ipa.outcome == 'success'
+        run: |
+          app=build/torrentdown.xcarchive/Products/Applications/torrentdown.app
+          appex="$app/PlugIns/torrentdownWidgets.appex"
+          [ -d "$appex" ] || { echo "::error title=Live Activity::torrentdownWidgets.appex is missing from the app"; exit 1; }
+          point=$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$appex/Info.plist")
+          [ "$point" = "com.apple.widgetkit-extension" ] || { echo "::error title=Live Activity::unexpected extension point $point"; exit 1; }
+          live=$(/usr/libexec/PlistBuddy -c 'Print :NSSupportsLiveActivities' "$app/Info.plist")
+          [ "$live" = "true" ] || { echo "::error title=Live Activity::NSSupportsLiveActivities is not set"; exit 1; }
+          echo "::notice title=Live Activity::Widget extension embedded and Live Activities enabled"
+
       - name: Annotate archive errors
         if: failure() && steps.ipa.outcome == 'failure'
         run: bash scripts/ci/annotate-errors.sh "$RUNNER_TEMP/archive.log" "Archive"
