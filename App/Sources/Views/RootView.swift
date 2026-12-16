@@ -52,6 +52,11 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: security.isLocked)
+        .onChange(of: state.requestedTab) { _, requested in
+            guard let requested else { return }
+            tab = requested
+            state.requestedTab = nil
+        }
     }
 }
 

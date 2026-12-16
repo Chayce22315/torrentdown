@@ -45,7 +45,7 @@ struct SettingsView: View {
                 Section("Privacy & Security") {
                     NavigationLink { NotificationSettingsView() } label: {
                         LabeledContent { Text(state.settings.notifications.enabled ? "On" : "Off") } label: {
-                            Label("Notifications", systemImage: "bell.badge")
+                            Label("Notifications & Live Activity", systemImage: "bell.badge")
                         }
                     }
                     NavigationLink { SecuritySettingsView() } label: {

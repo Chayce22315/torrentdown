@@ -66,7 +66,8 @@ final class AppStateTests: XCTestCase {
         let storage = StorageManager(documentsURL: tempDir.appendingPathComponent("Documents"),
                                      supportURL: tempDir.appendingPathComponent("Support"))
         let state = AppState(engine: engine, storage: storage, notifications: NotificationManager(),
-                             security: SecurityManager(), backup: BackupManager(), network: NetworkMonitor())
+                             security: SecurityManager(), backup: BackupManager(), network: NetworkMonitor(),
+                             liveActivities: LiveActivityManager(isAllowed: false))
         state.bootstrap(startNetworkMonitor: false)
         return state
     }

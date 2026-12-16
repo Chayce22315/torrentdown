@@ -44,6 +44,11 @@ Objective-C++ bridge.
   accent, background, card and text colors use color pickers. Corner radius
   and density (compact/comfortable) are adjustable. A contrast warning appears
   for hard-to-read custom colors.
+- **Live Activity** on the Lock Screen and in the Dynamic Island while
+  downloads are active: overall progress, download/upload speed, time
+  remaining, and downloading/queued/seeding counts. It uses the theme's accent
+  color, hides torrent names while App Lock is on, can be turned off in
+  Settings, and tapping it opens the app.
 - **Notifications** for added, started, paused, resumed, completed, seeding
   started/stopped and errors, each toggleable. Permission is only requested
   when you turn notifications on.
@@ -83,10 +88,14 @@ App/Sources/
   Theme/                      Theme + environment, themed modifiers
   Security/                   SecurityManager (LocalAuthentication)
   Backup/                     BackupManager (export/import, iCloud Drive)
+  LiveActivity/               LiveActivityManager (ActivityKit, throttled updates)
   Network/                    NetworkMonitor (NWPathMonitor)
   App/                        App entry, AppDelegate, BackgroundCoordinator
   Views/                      SwiftUI screens
 App/Tests/                    AppState tests with a fake engine
+Shared/                       ActivityAttributes shared by the app and widget
+Widgets/                      Widget extension: Live Activity UI (Lock Screen,
+                              Dynamic Island)
 scripts/build-libtorrent.sh   cross-compiles libtorrent + Boost headers for iOS
 project.yml                   XcodeGen project spec
 ```
@@ -198,6 +207,11 @@ and real statistics.
 - **Local network.** LSD, UPnP and NAT-PMP are off by default. Turning them on
   triggers iOS's Local Network permission prompt.
 - **Simulator.** The simulator build is arm64 only (Apple-silicon Macs).
+- **Live Activity updates** come from the app itself (there's no push
+  server), so they only happen while torrentdown is running. When the app goes
+  to the background, the activity changes to "Transfers paused — open
+  torrentdown to resume", because iOS suspends the app and its transfers. If
+  no update arrives for 90 seconds, iOS marks the activity as out of date.
 - **Notifications** are only generated while the app is running and are
   subject to the user's notification settings and Focus.
 - **Sharing.** Magnet links are accepted through the `magnet:` URL scheme

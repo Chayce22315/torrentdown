@@ -55,6 +55,7 @@ final class AppState: ObservableObject {
     @Published private(set) var networkDecision: NetworkDecision = .blocked(.offline)
     @Published var pendingImport: PendingImport?
     @Published var alert: AppAlert?
+    @Published var requestedTab: AppTab?
     @Published private(set) var isBootstrapped = false
 
     let engine: TorrentEngine
@@ -63,6 +64,7 @@ final class AppState: ObservableObject {
     let security: SecurityManager
     let backup: BackupManager
     let network: NetworkMonitor
+    let liveActivities: LiveActivityManager
 
     private var pollTask: Task<Void, Never>?
     private var cancellables = Set<AnyCancellable>()
@@ -72,20 +74,23 @@ final class AppState: ObservableObject {
     private var settingsSaveTask: Task<Void, Never>?
 
     init(engine: TorrentEngine, storage: StorageManager, notifications: NotificationManager,
-         security: SecurityManager, backup: BackupManager, network: NetworkMonitor) {
+         security: SecurityManager, backup: BackupManager, network: NetworkMonitor,
+         liveActivities: LiveActivityManager) {
         self.engine = engine
         self.storage = storage
         self.notifications = notifications
         self.security = security
         self.backup = backup
         self.network = network
+        self.liveActivities = liveActivities
         self.settings = storage.loadSettings()
         self.engineAvailability = engine.availability
     }
 
     static func live() -> AppState {
         AppState(engine: EngineFactory.makeDefault(), storage: StorageManager(), notifications: NotificationManager(),
-                 security: SecurityManager(), backup: BackupManager(), network: NetworkMonitor())
+                 security: SecurityManager(), backup: BackupManager(), network: NetworkMonitor(),
+                 liveActivities: LiveActivityManager())
     }
 
     // MARK: - Lifecycle
@@ -244,6 +249,7 @@ final class AppState: ObservableObject {
         }
 
         runQueue()
+        refreshLiveActivity()
 
         if Date().timeIntervalSince(lastResumeRequest) > 60 {
             lastResumeRequest = Date()
@@ -311,6 +317,16 @@ final class AppState: ObservableObject {
         return promoted
     }
 
+    // MARK: - Live Activity
+
+    /// Pushes the current download summary to the Live Activity (throttled by the manager).
+    func refreshLiveActivity() {
+        let summary = TransferActivitySummary.make(records: records, snapshots: snapshots,
+                                                   engineRunning: engineRunning, network: networkDecision)
+        liveActivities.update(summary: summary, enabled: settings.liveActivitiesEnabled,
+                              hideNames: settings.appLockEnabled, accentHex: settings.theme.palette.accent?.hexString)
+    }
+
     // MARK: - Network
 
     private func updateNetworkDecision(path: NetworkPathInfo, received: Bool) {
@@ -335,6 +351,10 @@ final class AppState: ObservableObject {
         }
         if !settings.appLockEnabled && old.appLockEnabled {
             security.disableLock()
+        }
+        if settings.liveActivitiesEnabled != old.liveActivitiesEnabled || settings.appLockEnabled != old.appLockEnabled {
+            if !settings.liveActivitiesEnabled { liveActivities.endAll() }
+            refreshLiveActivity()
         }
         settingsSaveTask?.cancel()
         let snapshot = settings

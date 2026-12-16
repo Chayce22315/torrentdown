@@ -222,6 +222,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// Seconds in background before the lock is required again.
     public var lockGracePeriod: Int
     public var automaticICloudBackup: Bool
+    /// Show download progress as a Live Activity (Lock Screen / Dynamic Island).
+    public var liveActivitiesEnabled: Bool
     public var sortMode: TransferSortMode
     public var sortAscending: Bool
 
@@ -245,6 +247,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         appLockEnabled = false
         lockGracePeriod = 0
         automaticICloudBackup = false
+        liveActivitiesEnabled = true
         sortMode = .manual
         sortAscending = true
     }
@@ -276,6 +279,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         appLockEnabled = value(.appLockEnabled, appLockEnabled)
         lockGracePeriod = max(0, value(.lockGracePeriod, lockGracePeriod))
         automaticICloudBackup = value(.automaticICloudBackup, automaticICloudBackup)
+        liveActivitiesEnabled = value(.liveActivitiesEnabled, liveActivitiesEnabled)
         sortMode = value(.sortMode, sortMode)
         sortAscending = value(.sortAscending, sortAscending)
     }

@@ -33,6 +33,7 @@ struct TorrentdownApp: App {
                 .environmentObject(state.notifications)
                 .environmentObject(state.backup)
                 .environmentObject(state.network)
+                .environmentObject(state.liveActivities)
                 .onOpenURL { url in
                     state.handleIncomingURL(url)
                 }
@@ -46,6 +47,7 @@ struct TorrentdownApp: App {
                 state.security.willEnterForeground(enabled: state.settings.appLockEnabled,
                                                    gracePeriod: state.settings.lockGracePeriod)
                 BackgroundCoordinator.shared.cancelProcessing()
+                state.liveActivities.appWillEnterForeground()
                 Task {
                     await state.notifications.refreshStatus()
                     await state.tick()

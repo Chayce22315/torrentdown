@@ -43,6 +43,7 @@ final class BackgroundCoordinator {
     /// Saves state during the brief time iOS grants after backgrounding.
     func appDidEnterBackground(state: AppState) {
         state.persist(immediately: true)
+        state.liveActivities.appDidEnterBackground()
         guard state.engineRunning else { return }
 
         let box = TaskBox()

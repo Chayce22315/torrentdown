@@ -28,6 +28,9 @@ extension AppState {
     func handleIncomingURL(_ url: URL) {
         if url.scheme?.lowercased() == "magnet" {
             handleMagnetText(url.absoluteString)
+        } else if url.scheme?.lowercased() == "torrentdown" {
+            // Opened from the Live Activity or another internal link.
+            requestedTab = url.host == "queue" ? .queue : .downloads
         } else if url.isFileURL {
             importTorrentFile(at: url)
         } else {

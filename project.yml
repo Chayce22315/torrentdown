@@ -31,6 +31,7 @@ targets:
     sources:
       - path: App/Sources
       - path: App/Resources
+      - path: Shared
       - path: App/Info.plist
         buildPhase: none
       - path: App/torrentdown.entitlements
@@ -40,6 +41,7 @@ targets:
       Release: Config/App.xcconfig
     dependencies:
       - package: TorrentdownCore
+      - target: torrentdownWidgets
       - sdk: SystemConfiguration.framework
       - sdk: Security.framework
       - sdk: libiconv.tbd
@@ -57,6 +59,30 @@ targets:
         SUPPORTS_MACCATALYST: NO
         ENABLE_PREVIEWS: YES
         CODE_SIGN_STYLE: Automatic
+
+  # Widget extension that draws the downloads Live Activity (Lock Screen and Dynamic Island).
+  torrentdownWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+        excludes:
+          - Info.plist
+      - path: Shared
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+      - sdk: ActivityKit.framework
+    settings:
+      base:
+        PRODUCT_NAME: torrentdownWidgets
+        PRODUCT_BUNDLE_IDENTIFIER: app.torrentdown.ios.widgets
+        INFOPLIST_FILE: Widgets/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+        CODE_SIGN_STYLE: Automatic
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
 
   torrentdownTests:
     type: bundle.unit-test

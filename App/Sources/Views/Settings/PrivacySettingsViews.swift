@@ -5,6 +5,7 @@ import TorrentdownCore
 struct NotificationSettingsView: View {
     @EnvironmentObject private var state: AppState
     @EnvironmentObject private var notifications: NotificationManager
+    @EnvironmentObject private var liveActivities: LiveActivityManager
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -24,6 +25,25 @@ struct NotificationSettingsView: View {
                 Text("Notifications are sent while torrentdown is running. iOS suspends the app in the background, so events that happen while it's suspended are reported when you return, and delivery always depends on your iOS notification settings and Focus modes.")
             }
 
+            Section {
+                Toggle("Show Download Progress", isOn: $state.settings.liveActivitiesEnabled)
+                if !liveActivities.systemEnabled {
+                    Label("Live Activities are turned off for torrentdown in iOS Settings.", systemImage: "exclamationmark.triangle")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                    Button("Open iOS Settings") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                    }
+                }
+                if let error = liveActivities.lastError {
+                    Text(error).font(.footnote).foregroundStyle(.red)
+                }
+            } header: {
+                Text("Live Activity")
+            } footer: {
+                Text("Shows overall download progress, speed and time remaining on the Lock Screen and in the Dynamic Island while downloads are active. It can only update while torrentdown is running: when the app is in the background it shows that transfers are paused. Torrent names are hidden while App Lock is on.")
+            }
+
             if state.settings.notifications.enabled {
                 Section("Notify Me When a Transfer…") {
                     Toggle("Is Added", isOn: $state.settings.notifications.added)
@@ -38,7 +58,10 @@ struct NotificationSettingsView: View {
             }
         }
         .navigationTitle("Notifications")
-        .task { await notifications.refreshStatus() }
+        .task {
+            await notifications.refreshStatus()
+            liveActivities.refreshAuthorization()
+        }
     }
 
     private func enable(_ on: Bool) {
