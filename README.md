@@ -144,11 +144,17 @@ xcodebuild test -project torrentdown.xcodeproj -scheme torrentdown \
 
 `.github/workflows/ci.yml` runs on every push:
 
-1. `swift test` for `TorrentdownCore`
+1. `swift test` for `TorrentdownCore` (Linux and macOS)
 2. builds libtorrent for iOS (cached)
-3. generates the project, builds for the simulator and runs the app tests
-4. archives a Release build **without code signing** and uploads
-   `torrentdown-unsigned.ipa` as an artifact
+3. generates the project, builds for the simulator, checks that the real
+   libtorrent engine (not the stub) is compiled in, and runs the app tests
+4. archives a Release build **without code signing**, checks the engine again,
+   and uploads `torrentdown-unsigned.ipa` as an artifact
+   (`torrentdown-unsigned-ipa-<runner>`)
+
+Pushes build on the `macos-15-intel` runner, because GitHub's Apple-silicon
+pool is often capacity-limited and drops queued jobs. Use **Actions → CI → Run
+workflow** with *apple_silicon* checked to also build on `macos-15`.
 
 The unsigned IPA has to be signed (for example with your own Apple
 Development certificate and provisioning profile) before it can be installed.

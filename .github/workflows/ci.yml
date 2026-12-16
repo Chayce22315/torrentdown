@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      apple_silicon:
+        description: "Also build on the Apple-silicon (macos-15) runner"
+        type: boolean
+        default: false
 
 jobs:
   core-tests:
@@ -30,13 +35,14 @@ jobs:
         run: bash scripts/ci/annotate-errors.sh /tmp/core-tests.log "Core tests (Linux)"
 
   ios:
-    # Runs on both Apple-silicon and Intel macOS runners so a capacity shortage
-    # in one pool doesn't block results.
+    # GitHub's Apple-silicon pool is capacity-limited and drops jobs it can't
+    # place within ~15 minutes, so pushes build on Intel. Apple silicon can be
+    # added from "Run workflow" (apple_silicon input).
     name: iOS app (${{ matrix.runner }})
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-15-intel]
+        runner: ${{ fromJSON((github.event_name == 'workflow_dispatch' && inputs.apple_silicon) && '["macos-15-intel","macos-15"]' || '["macos-15-intel"]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     steps:
