@@ -203,4 +203,51 @@ final class AppStateTests: XCTestCase {
         XCTAssertEqual(state.rateHistory.count, AppState.rateHistoryLength)
         XCTAssertEqual(state.rateHistory.last, RateSample(download: 0, upload: 0))
     }
+
+    func testSeedingACreatedTorrentAddsACompleteRecordInPlace() throws {
+        let engine = FakeEngine()
+        let state = makeState(engine: engine)
+        let fileURL = state.storage.importsURL.appendingPathComponent("song.flac")
+        try Data(repeating: 42, count: 50_000).write(to: fileURL)
+
+        let output = try TorrentCreator.create(try TorrentCreator.scan(fileURL),
+                                               options: .init(trackers: ["udp://tracker.example.org:6969/announce"]))
+        let id = try state.seedCreatedTorrent(data: output.data, preview: output.preview, contentURL: fileURL)
+
+        let record = try XCTUnwrap(state.record(id: id))
+        XCTAssertEqual(record.name, "song.flac")
+        XCTAssertEqual(record.savePathRelative, StorageManager.importsFolderName, "seeds from where the file already is")
+        XCTAssertTrue(record.isComplete)
+        XCTAssertEqual(record.intent, .active)
+        XCTAssertEqual(record.lastKnownProgress, 1)
+        XCTAssertEqual(engine.added.last?.savePath, state.storage.importsURL.path)
+        XCTAssertEqual(engine.added.last?.startPaused, false)
+        XCTAssertEqual(state.history.first?.outcome, .completed)
+        XCTAssertNotNil(state.torrentFileForExport(id), "the .torrent is kept for export and restarts")
+
+        XCTAssertThrowsError(try state.seedCreatedTorrent(data: output.data, preview: output.preview, contentURL: fileURL),
+                             "the same torrent can't be added twice")
+    }
+
+    func testSeedingRefusesContentOutsideDocuments() throws {
+        let state = makeState(engine: FakeEngine())
+        let outside = tempDir.appendingPathComponent("Elsewhere", isDirectory: true)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        let fileURL = outside.appendingPathComponent("clip.mov")
+        try Data(repeating: 1, count: 20_000).write(to: fileURL)
+
+        let output = try TorrentCreator.create(try TorrentCreator.scan(fileURL), options: .init())
+        XCTAssertThrowsError(try state.seedCreatedTorrent(data: output.data, preview: output.preview, contentURL: fileURL))
+        XCTAssertTrue(state.records.isEmpty)
+    }
+
+    func testCreatedTorrentsAreSavedWithoutOverwriting() throws {
+        let state = makeState(engine: FakeEngine())
+        let first = try state.storage.saveCreatedTorrent(Data([1]), name: "Album")
+        let second = try state.storage.saveCreatedTorrent(Data([2]), name: "Album")
+        XCTAssertEqual(first.lastPathComponent, "Album.torrent")
+        XCTAssertEqual(second.lastPathComponent, "Album (2).torrent")
+        XCTAssertEqual(first.deletingLastPathComponent().lastPathComponent, StorageManager.createdTorrentsFolderName)
+        XCTAssertEqual(try Data(contentsOf: first), Data([1]))
+    }
 }

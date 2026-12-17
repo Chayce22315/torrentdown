@@ -66,6 +66,10 @@ struct FolderView: View {
                         }
                         .themedRow(theme)
                         .swipeActions { deleteButton(item) }
+                        .contextMenu {
+                            createTorrentButton(item)
+                            deleteButton(item)
+                        }
                     } else {
                         Button {
                             previewURL = item.url
@@ -78,6 +82,7 @@ struct FolderView: View {
                         .contextMenu {
                             Button { previewURL = item.url } label: { Label("Quick Look", systemImage: "eye") }
                             ShareLink(item: item.url) { Label("Share / Export", systemImage: "square.and.arrow.up") }
+                            createTorrentButton(item)
                             deleteButton(item)
                         }
                     }
@@ -115,6 +120,19 @@ struct FolderView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(errorMessage ?? "")
+        }
+    }
+
+    @ViewBuilder
+    private func createTorrentButton(_ item: FileItem) -> some View {
+        // A .torrent of a .torrent is never what anyone wants.
+        if item.isDirectory || item.url.pathExtension.lowercased() != "torrent" {
+            Button {
+                state.makerSource = item.url
+                state.requestedTab = .create
+            } label: {
+                Label("Create Torrent…", systemImage: "wand.and.stars")
+            }
         }
     }
 

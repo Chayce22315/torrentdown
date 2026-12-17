@@ -64,6 +64,8 @@ final class AppState: ObservableObject {
     @Published var pendingImport: PendingImport?
     @Published var alert: AppAlert?
     @Published var requestedTab: AppTab?
+    /// A file or folder the Files tab asked the Torrent Maker to open.
+    @Published var makerSource: URL?
     @Published private(set) var isBootstrapped = false
 
     let engine: TorrentEngine

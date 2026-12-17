@@ -205,6 +205,52 @@ extension AppState {
         persist(immediately: true)
     }
 
+    /// Adds a torrent made with the Torrent Maker and seeds it from the files it was
+    /// made from. The content must live inside the app's Documents folder, so the
+    /// engine can keep reading it; libtorrent verifies the files before seeding.
+    @discardableResult
+    func seedCreatedTorrent(data: Data, preview: TorrentPreview, contentURL: URL) throws -> UUID {
+        guard engineRunning else { throw ActionError.engineNotRunning }
+        if let existing = records.first(where: { $0.infoHash == preview.infoHashKey }) {
+            throw ActionError.duplicate(existing.name)
+        }
+        let parent = contentURL.deletingLastPathComponent()
+        let relative = storage.displayPath(parent)
+        guard contentURL.lastPathComponent == preview.name,
+              let resolved = storage.absoluteURL(forRelative: relative),
+              resolved.standardizedFileURL.path == parent.standardizedFileURL.path else {
+            throw ActionError.invalid("Only files inside torrentdown's folder can be seeded from here.")
+        }
+        let id = UUID()
+        try storage.saveTorrentData(data, for: id)
+        var record = TransferRecord(
+            id: id,
+            infoHash: preview.infoHashKey,
+            name: preview.name,
+            source: .torrentFile,
+            completedAt: Date(),
+            intent: .active,
+            savePathRelative: relative,
+            manualOrder: ManualOrdering.nextOrder(after: records),
+            totalSize: preview.totalSize,
+            isPrivate: preview.isPrivate,
+            lastKnownProgress: 1
+        )
+        let toAdd = record
+        do {
+            record.infoHash = try mapEngineError { try addToEngine(toAdd, resumeData: nil) }
+        } catch {
+            storage.deleteTorrentData(for: id)
+            throw error
+        }
+        records.append(record)
+        updateHistory(for: record, outcome: .completed)
+        notify(.added, record)
+        notify(.seedingStarted, record)
+        persist(immediately: true)
+        return id
+    }
+
     private func intent(for mode: StartMode) -> TransferIntent {
         switch mode {
         case .now: return .active

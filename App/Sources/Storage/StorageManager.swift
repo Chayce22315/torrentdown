@@ -17,6 +17,7 @@ final class StorageManager: @unchecked Sendable {
 
     static let downloadsFolderName = "Downloads"
     static let importsFolderName = "Imported"
+    static let createdTorrentsFolderName = "Created Torrents"
 
     init(documentsURL: URL? = nil, supportURL: URL? = nil) {
         let fm = FileManager.default
@@ -190,6 +191,27 @@ final class StorageManager: @unchecked Sendable {
         }
         try fileManager.createDirectory(at: importsURL, withIntermediateDirectories: true)
         try fileManager.copyItem(at: source, to: destination)
+        return destination
+    }
+
+    /// Where the Torrent Maker saves the .torrent files it makes (visible in the Files app).
+    var createdTorrentsURL: URL {
+        documentsURL.appendingPathComponent(Self.createdTorrentsFolderName, isDirectory: true)
+    }
+
+    /// Saves a .torrent made by the Torrent Maker into Documents/Created Torrents, never overwriting.
+    func saveCreatedTorrent(_ data: Data, name: String) throws -> URL {
+        let folder = createdTorrentsURL
+        try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+        var stem = PathSanitizer.sanitizeComponent(name) ?? "Torrent"
+        while stem.utf8.count > 200 { stem.removeLast() }
+        var destination = folder.appendingPathComponent(stem + ".torrent")
+        var n = 2
+        while fileManager.fileExists(atPath: destination.path) {
+            destination = folder.appendingPathComponent("\(stem) (\(n)).torrent")
+            n += 1
+        }
+        try data.write(to: destination, options: [.withoutOverwriting])
         return destination
     }
 
