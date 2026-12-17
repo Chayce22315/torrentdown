@@ -132,6 +132,55 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(ThemeSettings(cornerRadius: 999).cornerRadius, ThemeSettings.cornerRadiusRange.upperBound)
     }
 
+    func testHueShift() {
+        let red = RGBAColor(hex: "#FF0000")!
+        XCTAssertEqual(red.shiftingHue(by: 120).hexString, "#00FF00")
+        XCTAssertEqual(red.shiftingHue(by: 240).hexString, "#0000FF")
+        XCTAssertEqual(red.shiftingHue(by: -120).hexString, "#0000FF")
+        XCTAssertEqual(red.shiftingHue(by: 360).hexString, "#FF0000")
+        let gray = RGBAColor(hex: "#808080")!
+        XCTAssertEqual(gray.shiftingHue(by: 90).hexString, gray.hexString, "gray has no hue to rotate")
+        let translucent = RGBAColor(red: 0, green: 0, blue: 1, alpha: 0.5)
+        XCTAssertEqual(translucent.shiftingHue(by: 30).alpha, 0.5)
+    }
+
+    func testEveryPresetHasAGradientAndVividPresetsHaveColors() {
+        for preset in ThemePreset.allCases {
+            let palette = ThemeSettings(preset: preset).palette
+            XCTAssertGreaterThanOrEqual(palette.gradient.count, 2, "\(preset) needs a gradient")
+        }
+        for preset in [ThemePreset.aurora, .sunset, .candy] {
+            let palette = ThemeSettings(preset: preset).palette
+            XCTAssertNotNil(palette.background)
+            XCTAssertNotNil(palette.accent)
+            let text = palette.text!, card = palette.card!
+            XCTAssertGreaterThanOrEqual(RGBAColor.contrastRatio(text, card), 4.5, "\(preset) text must stay readable")
+        }
+        XCTAssertEqual(ThemeSettings(preset: .aurora).palette.scheme, .dark)
+        XCTAssertEqual(ThemeSettings(preset: .candy).palette.scheme, .light)
+        XCTAssertEqual(ThemeSettings().palette.gradient, ThemeSettings.spectrum)
+
+        let accent = RGBAColor(hex: "#FF0000")!
+        let tinted = ThemeSettings(preset: .sunset, accent: accent).palette
+        XCTAssertEqual(tinted.accent, accent)
+        XCTAssertEqual(tinted.gradient.first, accent, "an accent override drives the gradient")
+        XCTAssertEqual(tinted.gradient.count, 3)
+    }
+
+    func testAnimatedBackgroundDefaultsOnAndDecodesFromOlderSettings() throws {
+        XCTAssertTrue(ThemeSettings().animatedBackground)
+        let old = try JSONDecoder().decode(ThemeSettings.self, from: Data(#"{"preset": "midnight", "cornerRadius": 9}"#.utf8))
+        XCTAssertEqual(old.preset, .midnight)
+        XCTAssertEqual(old.cornerRadius, 9)
+        XCTAssertTrue(old.animatedBackground)
+        var off = ThemeSettings()
+        off.animatedBackground = false
+        let roundTrip = try JSONDecoder().decode(ThemeSettings.self, from: JSONEncoder().encode(off))
+        XCTAssertFalse(roundTrip.animatedBackground)
+        let unknownPreset = try JSONDecoder().decode(ThemeSettings.self, from: Data(#"{"preset": "vaporwave"}"#.utf8))
+        XCTAssertEqual(unknownPreset.preset, .system)
+    }
+
     func testSettingsDecodeToleratesMissingAndInvalidValues() throws {
         let json = #"{"maxActiveDownloads": 0, "listenPort": 99999, "allowCellular": true, "defaultTrackers": ["udp://ok.org:1", "bad"]}"#
         let settings = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))

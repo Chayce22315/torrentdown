@@ -10,9 +10,25 @@ struct MagnetEntrySheet: View {
     @State private var error: String?
     @FocusState private var focused: Bool
 
+    @Environment(\.theme) private var theme
+
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    HStack(spacing: 14) {
+                        FloatingOrb(systemImage: "link", colors: theme.gradientColors, size: 52)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Paste a magnet link").font(.headline)
+                            Text("Its metadata and file list come from peers.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 6)
+                    .listRowBackground(Color.clear)
+                }
+
                 Section {
                     TextField("magnet:?xt=urn:btih:…", text: $text, axis: .vertical)
                         .lineLimit(3...8)
@@ -38,7 +54,9 @@ struct MagnetEntrySheet: View {
                         Text("Only validated trackers from the link are used. Nothing is contacted until you add the torrent.")
                     }
                 }
+                .themedRow(theme)
             }
+            .themedBackground()
             .navigationTitle("Add Magnet")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -73,6 +91,7 @@ struct MagnetEntrySheet: View {
 struct AddTorrentSheet: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.theme) private var theme
     let item: PendingImport
 
     @State private var recordID: UUID?
@@ -95,6 +114,7 @@ struct AddTorrentSheet: View {
                     metadataWaitingView
                 }
             }
+            .themedBackground()
             .navigationTitle("Add Torrent")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -116,8 +136,13 @@ struct AddTorrentSheet: View {
 
     private var metadataWaitingView: some View {
         VStack(spacing: 16) {
-            ProgressView().controlSize(.large)
-            Text("Fetching metadata…").font(.headline)
+            ZStack {
+                PulseRings(colors: theme.gradientColors, count: 4)
+                    .frame(width: 180, height: 180)
+                FloatingOrb(systemImage: "magnifyingglass", colors: theme.gradientColors, size: 76)
+            }
+            .padding(.bottom, 4)
+            Text("Fetching metadata…").font(.title3.weight(.semibold))
             if let id = recordID, let record = state.record(id: id) {
                 Text(record.name).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 let display = state.displayState(for: record)
@@ -134,7 +159,7 @@ struct AddTorrentSheet: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal)
             Button("Close and Continue in Background") { dismiss() }
-                .buttonStyle(.bordered)
+                .buttonStyle(GradientButtonStyle(colors: theme.gradientColors))
                 .disabled(recordID == nil)
         }
         .padding()
@@ -145,6 +170,29 @@ struct AddTorrentSheet: View {
         let files = preview.visibleFiles
         let selectedSize = files.filter { selected.contains($0.index) }.reduce(Int64(0)) { $0 + $1.size }
         return Form {
+            Section {
+                HStack(spacing: 14) {
+                    ProgressRing(progress: files.isEmpty ? 0 : Double(selected.count) / Double(files.count),
+                                 colors: theme.gradientColors, lineWidth: 6)
+                        .overlay {
+                            Text("\(selected.count)")
+                                .font(.headline.monospacedDigit())
+                                .contentTransition(.numericText())
+                        }
+                        .frame(width: 54, height: 54)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(preview.name).font(.headline).lineLimit(2)
+                        Text("\(Format.bytes(selectedSize)) selected of \(Format.bytes(preview.totalSize))")
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(theme.horizontalGradient)
+                            .contentTransition(.numericText())
+                    }
+                }
+                .padding(.vertical, 4)
+                .animation(.snappy, value: selected)
+            }
+            .themedRow(theme)
+
             Section("Torrent") {
                 LabeledContent("Name", value: preview.name)
                 LabeledContent("Size", value: Format.bytes(preview.totalSize))
@@ -164,6 +212,7 @@ struct AddTorrentSheet: View {
                     Text(preview.infoHashKey).font(.caption.monospaced()).textSelection(.enabled)
                 }
             }
+            .themedRow(theme)
 
             Section {
                 Picker("When Added", selection: $mode) {
@@ -180,6 +229,7 @@ struct AddTorrentSheet: View {
             } footer: {
                 Text("Start Now ignores the active-download limit. Add to Queue starts it when a slot is free.")
             }
+            .themedRow(theme)
 
             Section {
                 ForEach(files) { file in
@@ -188,7 +238,11 @@ struct AddTorrentSheet: View {
                     } label: {
                         HStack(alignment: .top) {
                             Image(systemName: selected.contains(file.index) ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(selected.contains(file.index) ? Color.accentColor : .secondary)
+                                .font(.title3)
+                                .foregroundStyle(selected.contains(file.index)
+                                                 ? AnyShapeStyle(theme.gradient) : AnyShapeStyle(Color.secondary))
+                                .contentTransition(.symbolEffect(.replace))
+                                .symbolEffect(.bounce, value: selected.contains(file.index))
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(file.name).foregroundStyle(.primary).lineLimit(2)
@@ -203,12 +257,15 @@ struct AddTorrentSheet: View {
                     }
                     .accessibilityAddTraits(selected.contains(file.index) ? .isSelected : [])
                 }
+                .themedRow(theme)
             } header: {
                 HStack {
                     Text("Files (\(selected.count) of \(files.count), \(Format.bytes(selectedSize)))")
                     Spacer()
                     Button(selected.count == files.count ? "None" : "All") {
-                        selected = selected.count == files.count ? [] : Set(files.map(\.index))
+                        withAnimation(.snappy) {
+                            selected = selected.count == files.count ? [] : Set(files.map(\.index))
+                        }
                     }
                     .font(.caption.bold())
                     .textCase(nil)
@@ -228,6 +285,7 @@ struct AddTorrentSheet: View {
                         Text("Rejected trackers failed validation and will not be contacted.")
                     }
                 }
+                .themedRow(theme)
             }
         }
     }
@@ -239,7 +297,9 @@ struct AddTorrentSheet: View {
     }
 
     private func toggle(_ index: Int) {
-        if selected.contains(index) { selected.remove(index) } else { selected.insert(index) }
+        withAnimation(.snappy) {
+            if selected.contains(index) { selected.remove(index) } else { selected.insert(index) }
+        }
     }
 
     // MARK: - Flow

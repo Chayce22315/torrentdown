@@ -48,7 +48,8 @@ final class LiveActivityManager: ObservableObject {
     }
 
     /// Called after every engine poll with the current summary.
-    func update(summary: TransferActivitySummary, enabled: Bool, hideNames: Bool, accentHex: String?) {
+    func update(summary: TransferActivitySummary, enabled: Bool, hideNames: Bool, accentHex: String?,
+                gradientHex: [String]? = nil) {
         guard isAllowed else { return }
         guard enabled, systemEnabled else {
             endActivity(final: nil, immediately: true)
@@ -78,7 +79,7 @@ final class LiveActivityManager: ObservableObject {
 
         let state = Self.state(from: summary, hideNames: hideNames)
         if activity == nil {
-            start(state, accentHex: accentHex)
+            start(state, accentHex: accentHex, gradientHex: gradientHex)
             return
         }
         let phaseChanged = state.phase != lastState?.phase
@@ -133,10 +134,10 @@ final class LiveActivityManager: ObservableObject {
                      updatedAt: Date())
     }
 
-    private func start(_ state: State, accentHex: String?) {
+    private func start(_ state: State, accentHex: String?, gradientHex: [String]?) {
         do {
             let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(staleAfter))
-            activity = try Activity.request(attributes: TransfersActivityAttributes(accentHex: accentHex),
+            activity = try Activity.request(attributes: TransfersActivityAttributes(accentHex: accentHex, gradientHex: gradientHex),
                                             content: content, pushType: nil)
             lastState = state
             lastPush = Date()

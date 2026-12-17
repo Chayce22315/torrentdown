@@ -36,51 +36,53 @@ struct DownloadsView: View {
     private var content: some View {
         let records = state.sortedRecords
         if records.isEmpty {
-            VStack {
-                EngineStatusBanner().padding()
-                EmptyStateView(title: "No Transfers", systemImage: "arrow.down.circle",
-                               message: "Add a magnet link or open a .torrent file to start downloading.",
-                               actionTitle: "Add Torrent") { showingMagnetPrompt = true }
+            ScrollView {
+                VStack(spacing: 8) {
+                    EngineStatusBanner().padding(.horizontal)
+                    EmptyStateView(title: "No Transfers", systemImage: "arrow.down.circle",
+                                   message: "Add a magnet link or open a .torrent file to start downloading.",
+                                   actionTitle: "Add Torrent") { showingMagnetPrompt = true }
+                }
+                .padding(.top, 24)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background {
-                if theme.usesCustomBackground { theme.background.ignoresSafeArea() }
-            }
+            .themedBackground()
         } else {
             List {
                 Section {
-                    EngineStatusBanner()
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
+                    TransfersDashboard()
+                        .cardRow()
+                    if state.showsStatusBanner {
+                        EngineStatusBanner()
+                            .cardRow()
+                    }
                 }
-                .listSectionSpacing(.compact)
+                .listSectionSeparator(.hidden)
 
                 Section {
                     ForEach(records) { record in
-                        NavigationLink(value: record.id) {
-                            TransferCardView(record: record)
-                        }
-                        .themedRow(theme)
-                        .swipeActions(edge: .trailing) {
-                            Button(role: .destructive) { pendingRemoval = record } label: {
-                                Label("Remove", systemImage: "trash")
+                        TransferCardView(record: record)
+                            .background {
+                                // Invisible link: the card itself is the tap target, without a disclosure chevron.
+                                NavigationLink(value: record.id) { EmptyView() }
+                                    .opacity(0)
                             }
-                        }
-                        .swipeActions(edge: .leading) { pauseResumeButton(record) }
-                        .contextMenu { rowMenu(record) }
+                            .cardRow()
+                            .swipeActions(edge: .trailing) {
+                                Button(role: .destructive) { pendingRemoval = record } label: {
+                                    Label("Remove", systemImage: "trash")
+                                }
+                            }
+                            .swipeActions(edge: .leading) { pauseResumeButton(record) }
+                            .contextMenu { rowMenu(record) }
                     }
                     .onMove(perform: moveHandler(records))
-                } header: {
-                    HStack {
-                        Text("\(records.count) transfer\(records.count == 1 ? "" : "s")")
-                        Spacer()
-                        SpeedSummary(down: state.totalDownloadRate, up: state.totalUploadRate)
-                    }
                 }
+                .listSectionSeparator(.hidden)
             }
-            .listStyle(.insetGrouped)
+            .listStyle(.plain)
             .environment(\.defaultMinListRowHeight, theme.isCompact ? 36 : 44)
             .themedBackground()
+            .animation(.spring(response: 0.45, dampingFraction: 0.85), value: records.map(\.id))
         }
     }
 
@@ -122,7 +124,8 @@ struct DownloadsView: View {
                     Label("Torrent File", systemImage: "doc")
                 }
             } label: {
-                Label("Add", systemImage: "plus")
+                Label("Add", systemImage: "plus.circle.fill")
+                    .symbolRenderingMode(.hierarchical)
             }
             .accessibilityLabel("Add torrent")
         }
@@ -163,48 +166,153 @@ struct DownloadsView: View {
     }
 }
 
+extension View {
+    /// A list row that floats as its own card on the ambient background.
+    func cardRow() -> some View {
+        self
+            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+    }
+}
+
+/// Live overview at the top of Downloads: total speeds, a speed graph and counts.
+struct TransfersDashboard: View {
+    @EnvironmentObject private var state: AppState
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top) {
+                speed(title: "Download", value: state.totalDownloadRate, symbol: "arrow.down")
+                Spacer(minLength: 12)
+                speed(title: "Upload", value: state.totalUploadRate, symbol: "arrow.up")
+            }
+            Sparkline(values: state.rateHistory.map { Double($0.download + $0.upload) },
+                      colors: [.white, .white.opacity(0.7)])
+                .frame(height: theme.isCompact ? 30 : 44)
+            HStack(spacing: 8) {
+                CountPill(count: state.downloadingCount, title: "downloading", systemImage: "arrow.down.circle.fill")
+                CountPill(count: state.seedingCount, title: "seeding", systemImage: "arrow.up.circle.fill")
+                CountPill(count: state.queuedCount, title: "queued", systemImage: "clock.fill")
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(theme.isCompact ? 14 : 18)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: theme.cornerRadius + 4, style: .continuous)
+            shape
+                .fill(theme.gradient)
+                .overlay {
+                    shape.fill(LinearGradient(colors: [.white.opacity(0.22), .clear], startPoint: .top, endPoint: .center))
+                }
+                .shadow(color: (theme.gradientColors.last ?? .clear).opacity(0.4), radius: 16, y: 8)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(accessibilitySummary))
+    }
+
+    private var accessibilitySummary: String {
+        let speeds = "Download \(Format.rate(state.totalDownloadRate)), upload \(Format.rate(state.totalUploadRate))."
+        let counts = "\(state.downloadingCount) downloading, \(state.seedingCount) seeding, \(state.queuedCount) queued."
+        return speeds + " " + counts
+    }
+
+    private func speed(title: String, value: Int64, symbol: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label(title, systemImage: symbol)
+                .font(.caption.weight(.semibold))
+                .opacity(0.85)
+            Text(Format.rate(value))
+                .font(.system(theme.isCompact ? .title3 : .title2, design: .rounded).weight(.bold).monospacedDigit())
+                .contentTransition(.numericText())
+                .animation(.snappy, value: value)
+        }
+    }
+}
+
+private struct CountPill: View {
+    let count: Int
+    let title: String
+    let systemImage: String
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: systemImage)
+            Text("\(count)")
+                .contentTransition(.numericText())
+                .animation(.snappy, value: count)
+            Text(title).opacity(0.85)
+        }
+        .font(.caption.weight(.semibold))
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 5)
+        .background(.white.opacity(0.2), in: Capsule())
+    }
+}
+
 struct TransferCardView: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let record: TransferRecord
 
     var body: some View {
         let display = state.displayState(for: record)
         let snapshot = state.snapshot(for: record)
         let progress = snapshot?.progress ?? record.lastKnownProgress
+        let colors = display.gradientColors
+        let ringSize: CGFloat = theme.isCompact ? 40 : 50
 
-        VStack(alignment: .leading, spacing: theme.rowSpacing) {
-            Text(record.name)
-                .font(theme.isCompact ? .subheadline.weight(.semibold) : .headline)
-                .foregroundStyle(theme.text)
-                .lineLimit(theme.isCompact ? 1 : 2)
-            TransferProgressBar(progress: progress, tint: display.tint == .secondary ? theme.accent : display.tint)
-            HStack(spacing: 8) {
-                StatusBadge(state: display)
-                Spacer(minLength: 4)
-                Text(Format.percent(progress))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(theme.secondaryText)
+        HStack(alignment: .center, spacing: 14) {
+            ZStack {
+                ProgressRing(progress: progress, colors: colors, lineWidth: theme.isCompact ? 4 : 5, isActive: display.isActive)
+                Image(systemName: display.symbol)
+                    .font(.system(size: ringSize * 0.32, weight: .bold))
+                    .foregroundStyle(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom))
+                    .symbolEffect(.pulse, options: .repeating, isActive: display.isActive && !reduceMotion)
             }
-            if display.isActive, let snapshot {
-                HStack {
-                    SpeedSummary(down: snapshot.downloadRate, up: snapshot.uploadRate)
-                    Spacer()
-                    if !theme.isCompact, let eta = snapshot.estimatedTimeRemaining, display == .downloading {
-                        Text("\(Format.duration(eta)) left")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(theme.secondaryText)
+            .frame(width: ringSize, height: ringSize)
+
+            VStack(alignment: .leading, spacing: theme.rowSpacing) {
+                Text(record.name)
+                    .font(theme.isCompact ? .subheadline.weight(.semibold) : .headline)
+                    .foregroundStyle(theme.text)
+                    .lineLimit(theme.isCompact ? 1 : 2)
+                TransferProgressBar(progress: progress, colors: colors, isActive: display.isActive)
+                HStack(spacing: 8) {
+                    StatusBadge(state: display)
+                    Spacer(minLength: 4)
+                    Text(Format.percent(progress))
+                        .font(.caption.monospacedDigit().weight(.semibold))
+                        .foregroundStyle(theme.secondaryText)
+                        .contentTransition(.numericText())
+                }
+                if display.isActive, let snapshot {
+                    HStack {
+                        SpeedSummary(down: snapshot.downloadRate, up: snapshot.uploadRate)
+                        Spacer()
+                        if !theme.isCompact, let eta = snapshot.estimatedTimeRemaining, display == .downloading {
+                            Label(Format.duration(eta), systemImage: "timer")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(theme.secondaryText)
+                        }
                     }
                 }
-            }
-            if case .error(let message) = display {
-                Text(message)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .lineLimit(2)
+                if case .error(let message) = display {
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .lineLimit(2)
+                }
             }
         }
-        .padding(.vertical, theme.isCompact ? 2 : 6)
+        .padding(theme.cardPadding)
+        .background { GlassCardBackground(colors: colors, highlighted: display.isActive) }
+        .animation(.snappy, value: progress)
+        .animation(.easeInOut(duration: 0.35), value: display)
         .accessibilityElement(children: .combine)
     }
 }

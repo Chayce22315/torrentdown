@@ -167,6 +167,11 @@ final class StorageManager: @unchecked Sendable {
         return values?.volumeAvailableCapacityForImportantUsage
     }
 
+    var totalCapacity: Int64? {
+        let values = try? documentsURL.resourceValues(forKeys: [.volumeTotalCapacityKey])
+        return values?.volumeTotalCapacity.map(Int64.init)
+    }
+
     // MARK: - Importing user files
 
     /// Copies a user-picked file into Documents/Imported, never overwriting.

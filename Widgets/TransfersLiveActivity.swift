@@ -12,19 +12,22 @@ struct TorrentdownWidgetBundle: WidgetBundle {
 struct TransfersLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TransfersActivityAttributes.self) { context in
-            LockScreenTransfersView(state: context.state, accent: accent(context.attributes), isStale: context.isStale)
+            LockScreenTransfersView(state: context.state, accent: accent(context.attributes),
+                                    gradient: gradient(context.attributes), isStale: context.isStale)
                 .activityBackgroundTint(nil)
                 .activitySystemActionForegroundColor(accent(context.attributes))
                 .widgetURL(URL(string: "torrentdown://downloads"))
         } dynamicIsland: { context in
             let state = context.state
             let tint = accent(context.attributes)
+            let colors = gradient(context.attributes)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     Label {
                         Text(ActivityFormat.percent(state.progress)).monospacedDigit()
                     } icon: {
-                        Image(systemName: symbol(state.phase)).foregroundStyle(tint)
+                        Image(systemName: symbol(state.phase))
+                            .foregroundStyle(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
                     }
                     .font(.headline)
                 }
@@ -40,7 +43,8 @@ struct TransfersLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 6) {
-                        ProgressView(value: state.progress).tint(tint)
+                        ActivityGradientBar(progress: state.progress,
+                                            colors: context.isStale ? [.gray, .gray] : colors)
                         HStack {
                             Text(context.isStale ? "Not updating — open torrentdown" : state.detail)
                                 .lineLimit(1)
@@ -54,7 +58,8 @@ struct TransfersLiveActivity: Widget {
                     }
                 }
             } compactLeading: {
-                Image(systemName: symbol(state.phase)).foregroundStyle(tint)
+                Image(systemName: symbol(state.phase))
+                    .foregroundStyle(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
             } compactTrailing: {
                 Text(ActivityFormat.percent(state.progress))
                     .monospacedDigit()
@@ -73,7 +78,14 @@ struct TransfersLiveActivity: Widget {
     }
 
     private func accent(_ attributes: TransfersActivityAttributes) -> Color {
-        attributes.accentHex.flatMap(Color.init(hex:)) ?? .blue
+        attributes.accentHex.flatMap(Color.init(hex:)) ?? gradient(attributes)[0]
+    }
+
+    private func gradient(_ attributes: TransfersActivityAttributes) -> [Color] {
+        let colors = (attributes.gradientHex ?? []).compactMap(Color.init(hex:))
+        if colors.count >= 2 { return colors }
+        if let accent = attributes.accentHex.flatMap(Color.init(hex:)) { return [accent, accent.opacity(0.7)] }
+        return [Color(red: 0.04, green: 0.52, blue: 1), Color(red: 0.48, green: 0.36, blue: 1), Color(red: 1, green: 0.24, blue: 0.6)]
     }
 }
 
@@ -91,6 +103,7 @@ func symbol(_ phase: TransfersActivityAttributes.ContentState.Phase) -> String {
 struct LockScreenTransfersView: View {
     let state: TransfersActivityAttributes.ContentState
     let accent: Color
+    let gradient: [Color]
     let isStale: Bool
 
     var body: some View {
@@ -98,7 +111,7 @@ struct LockScreenTransfersView: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Image(systemName: symbol(state.phase))
                     .font(.title3)
-                    .foregroundStyle(accent)
+                    .foregroundStyle(LinearGradient(colors: gradient, startPoint: .topLeading, endPoint: .bottomTrailing))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(state.headline)
@@ -112,9 +125,10 @@ struct LockScreenTransfersView: View {
                 Spacer(minLength: 4)
                 Text(ActivityFormat.percent(state.progress))
                     .font(.title3.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(LinearGradient(colors: gradient, startPoint: .leading, endPoint: .trailing))
             }
-            ProgressView(value: state.progress)
-                .tint(state.phase == .suspended || isStale ? .secondary : accent)
+            ActivityGradientBar(progress: state.progress,
+                                colors: state.phase == .suspended || isStale ? [.gray, .gray] : gradient)
             HStack(spacing: 12) {
                 if state.showsSpeeds && !isStale {
                     Label(ActivityFormat.rate(state.downloadRate), systemImage: "arrow.down")
@@ -133,6 +147,26 @@ struct LockScreenTransfersView: View {
         }
         .padding()
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// A capsule progress bar filled with the theme gradient.
+struct ActivityGradientBar: View {
+    let progress: Double
+    let colors: [Color]
+
+    var body: some View {
+        let value = progress.isFinite ? min(1, max(0, progress)) : 0
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.primary.opacity(0.12))
+                Capsule()
+                    .fill(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing))
+                    .frame(width: value > 0 ? max(6, proxy.size.width * value) : 0)
+            }
+        }
+        .frame(height: 6)
+        .accessibilityHidden(true)
     }
 }
 

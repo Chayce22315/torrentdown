@@ -187,4 +187,20 @@ final class AppStateTests: XCTestCase {
         XCTAssertEqual(engine2.added.count, 1)
         XCTAssertEqual(engine2.added.first?.startPaused, true)
     }
+
+    func testRateHistoryRecordsRealTotalsAndIsCapped() {
+        let state = makeState(engine: FakeEngine())
+        XCTAssertTrue(state.rateHistory.isEmpty, "no samples before the engine reports anything")
+
+        let a = TransferSnapshot(infoHash: String(repeating: "a", count: 40), downloadRate: 1_000, uploadRate: 10)
+        let b = TransferSnapshot(infoHash: String(repeating: "b", count: 40), downloadRate: 500, uploadRate: -5)
+        state.apply(snapshots: [a, b], events: [])
+        XCTAssertEqual(state.rateHistory.last, RateSample(download: 1_500, upload: 5))
+
+        for _ in 0..<(AppState.rateHistoryLength + 10) {
+            state.apply(snapshots: [], events: [])
+        }
+        XCTAssertEqual(state.rateHistory.count, AppState.rateHistoryLength)
+        XCTAssertEqual(state.rateHistory.last, RateSample(download: 0, upload: 0))
+    }
 }

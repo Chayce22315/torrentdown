@@ -32,6 +32,9 @@ struct TransfersActivityAttributes: ActivityAttributes {
 
     /// Accent color (hex, e.g. "#0A84FF") from the app's theme when the activity started.
     var accentHex: String?
+    /// The theme's gradient stops (hex), drawn as the progress bar. Optional so older
+    /// activities still decode.
+    var gradientHex: [String]? = nil
 }
 
 extension TransfersActivityAttributes.ContentState {

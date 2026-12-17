@@ -18,6 +18,12 @@ enum PendingImport: Identifiable {
     }
 }
 
+/// Total transfer speed at one engine poll, for the speed graph.
+struct RateSample: Equatable {
+    let download: Int64
+    let upload: Int64
+}
+
 struct AppAlert: Identifiable {
     let id = UUID()
     let title: String
@@ -48,6 +54,8 @@ final class AppState: ObservableObject {
     }
     @Published var records: [TransferRecord] = []
     @Published private(set) var snapshots: [String: TransferSnapshot] = [:]
+    /// Recent total speeds (one sample per engine poll, oldest first), only from real engine data.
+    @Published private(set) var rateHistory: [RateSample] = []
     @Published var history: [HistoryEntry] = []
     @Published private(set) var engineAvailability: EngineAvailability
     @Published private(set) var engineRunning = false
@@ -221,6 +229,7 @@ final class AppState: ObservableObject {
         var map: [String: TransferSnapshot] = [:]
         for s in list { map[s.infoHash] = s }
         snapshots = map
+        recordRateSample(download: list.reduce(0) { $0 + $1.downloadRate }, upload: list.reduce(0) { $0 + $1.uploadRate })
 
         for event in events { handle(event) }
 
@@ -324,7 +333,8 @@ final class AppState: ObservableObject {
         let summary = TransferActivitySummary.make(records: records, snapshots: snapshots,
                                                    engineRunning: engineRunning, network: networkDecision)
         liveActivities.update(summary: summary, enabled: settings.liveActivitiesEnabled,
-                              hideNames: settings.appLockEnabled, accentHex: settings.theme.palette.accent?.hexString)
+                              hideNames: settings.appLockEnabled, accentHex: settings.theme.palette.accent?.hexString,
+                              gradientHex: settings.theme.palette.gradient.map(\.hexString))
     }
 
     // MARK: - Network
@@ -422,6 +432,21 @@ final class AppState: ObservableObject {
 
     var totalDownloadRate: Int64 { snapshots.values.reduce(0) { $0 + $1.downloadRate } }
     var totalUploadRate: Int64 { snapshots.values.reduce(0) { $0 + $1.uploadRate } }
+
+    static let rateHistoryLength = 90
+
+    private func recordRateSample(download: Int64, upload: Int64) {
+        rateHistory.append(RateSample(download: max(0, download), upload: max(0, upload)))
+        if rateHistory.count > Self.rateHistoryLength {
+            rateHistory.removeFirst(rateHistory.count - Self.rateHistoryLength)
+        }
+    }
+
+    /// Incomplete transfers that should be running.
+    var downloadingCount: Int { records.filter { $0.intent == .active && !$0.isComplete }.count }
+    /// Complete transfers that are seeding.
+    var seedingCount: Int { records.filter { $0.intent == .active && $0.isComplete }.count }
+    var queuedCount: Int { records.filter { $0.intent == .queued }.count }
 
     var hasActiveTransfers: Bool {
         records.contains { $0.intent == .active || $0.intent == .awaitingSelection }
