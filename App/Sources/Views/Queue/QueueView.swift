@@ -13,14 +13,16 @@ struct QueueView: View {
             let waiting = queue.filter { $0.intent == .queued }
             Group {
                 if queue.isEmpty {
-                    EmptyStateView(title: "Queue Is Empty", systemImage: "list.number",
-                                   message: "Downloads waiting for a free slot appear here. Up to \(state.settings.maxActiveDownloads) download\(state.settings.maxActiveDownloads == 1 ? "" : "s") run at once; finished torrents seed without taking a slot.")
-                        .background {
-                            if theme.usesCustomBackground { theme.background.ignoresSafeArea() }
-                        }
+                    ScrollView {
+                        EmptyStateView(title: "Queue Is Empty", systemImage: "list.number",
+                                       message: "Downloads waiting for a free slot appear here. Up to \(state.settings.maxActiveDownloads) download\(state.settings.maxActiveDownloads == 1 ? "" : "s") run at once; finished torrents seed without taking a slot.")
+                            .padding(.top, 40)
+                    }
+                    .themedBackground()
                 } else {
                     List {
                         Section {
+                            SlotMeter(used: active.count, total: state.settings.maxActiveDownloads)
                             Stepper(value: $state.settings.maxActiveDownloads, in: 1...20) {
                                 LabeledContent("Simultaneous Downloads", value: "\(state.settings.maxActiveDownloads)")
                             }
@@ -30,16 +32,18 @@ struct QueueView: View {
                         .themedRow(theme)
 
                         if !active.isEmpty {
-                            Section("Downloading") {
+                            Section {
                                 ForEach(active) { record in
                                     NavigationLink(value: record.id) { QueueRow(record: record, position: nil) }
                                         .themedRow(theme)
                                 }
                                 .onMove { from, to in state.move(visible: active, fromOffsets: from, toOffset: to) }
+                            } header: {
+                                SectionTitle(title: "Downloading", systemImage: "arrow.down.circle.fill", colors: Palette.download)
                             }
                         }
                         if !waiting.isEmpty {
-                            Section("Waiting") {
+                            Section {
                                 ForEach(Array(waiting.enumerated()), id: \.element.id) { offset, record in
                                     NavigationLink(value: record.id) { QueueRow(record: record, position: offset + 1) }
                                         .themedRow(theme)
@@ -57,11 +61,14 @@ struct QueueView: View {
                                         }
                                 }
                                 .onMove { from, to in state.move(visible: waiting, fromOffsets: from, toOffset: to) }
+                            } header: {
+                                SectionTitle(title: "Waiting", systemImage: "clock.fill", colors: Palette.queue)
                             }
                         }
                     }
                     .listStyle(.insetGrouped)
                     .themedBackground()
+                    .animation(.spring(response: 0.45, dampingFraction: 0.85), value: queue.map(\.id))
                 }
             }
             .navigationTitle("Queue")
@@ -77,6 +84,54 @@ struct QueueView: View {
     }
 }
 
+/// Section header with a small gradient icon.
+struct SectionTitle: View {
+    let title: String
+    let systemImage: String
+    let colors: [Color]
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: systemImage)
+                .foregroundStyle(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom))
+            Text(title)
+        }
+    }
+}
+
+/// One capsule per download slot; used slots fill with the theme gradient.
+private struct SlotMeter: View {
+    @Environment(\.theme) private var theme
+    let used: Int
+    let total: Int
+
+    var body: some View {
+        let slots = max(1, total)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Download Slots").font(.subheadline.weight(.semibold))
+                Spacer()
+                Text("\(min(used, slots)) of \(slots) in use")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(theme.secondaryText)
+                    .contentTransition(.numericText())
+            }
+            HStack(spacing: 4) {
+                ForEach(0..<slots, id: \.self) { index in
+                    Capsule()
+                        .fill(index < used ? AnyShapeStyle(theme.horizontalGradient) : AnyShapeStyle(Color.primary.opacity(0.1)))
+                        .frame(height: 8)
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        .animation(.spring(response: 0.5, dampingFraction: 0.8), value: used)
+        .animation(.spring(response: 0.5, dampingFraction: 0.8), value: slots)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(min(used, slots)) of \(slots) download slots in use")
+    }
+}
+
 private struct QueueRow: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.theme) private var theme
@@ -89,15 +144,22 @@ private struct QueueRow: View {
         HStack(spacing: 12) {
             if let position {
                 Text("\(position)")
-                    .font(.headline.monospacedDigit())
-                    .foregroundStyle(theme.secondaryText)
-                    .frame(minWidth: 24)
+                    .font(.subheadline.weight(.bold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .frame(width: 30, height: 30)
+                    .background(LinearGradient(colors: Palette.queue, startPoint: .topLeading, endPoint: .bottomTrailing),
+                                in: Circle())
+                    .contentTransition(.numericText())
                     .accessibilityLabel("Position \(position)")
+            } else {
+                ProgressRing(progress: snapshot?.progress ?? record.lastKnownProgress, colors: display.gradientColors,
+                             lineWidth: 4, isActive: display.isActive)
+                    .frame(width: 30, height: 30)
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text(record.name).lineLimit(1).foregroundStyle(theme.text)
                 TransferProgressBar(progress: snapshot?.progress ?? record.lastKnownProgress,
-                                    tint: display.tint == .secondary ? theme.accent : display.tint)
+                                    colors: display.gradientColors, isActive: display.isActive)
                 HStack {
                     StatusBadge(state: display)
                     Spacer()

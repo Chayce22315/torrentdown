@@ -17,10 +17,12 @@ Objective-C++ bridge.
   selection come before anything downloads. Malformed links and files are
   rejected with a clear reason.
 - **Four tabs:** Downloads, Queue, Files, Settings.
-- **Transfers:** cards with name, progress, status and speeds. The detail
-  screen shows downloaded/uploaded totals, ratio, peers, seeds, tracker status
-  and ETA (only when it can be calculated). You can pause, resume, force start,
-  remove, inspect files and edit trackers.
+- **Transfers:** a live dashboard (total speeds, a sparkline of the last
+  ~90 seconds, and downloading/queued/seeding counts) above glassy transfer
+  cards with an animated progress ring, gradient progress bar, status chip and
+  speeds. The detail screen leads with a large progress ring and stat tiles
+  (speeds, ETA, ratio, peers, seeds), then totals and tracker status. You can
+  pause, resume, force start, remove, inspect files and edit trackers.
 - **Queue:** a configurable number of simultaneous downloads. Queued
   transfers start automatically in manual order (drag to reorder). Sort by
   manual order, date, name, progress or speed.
@@ -40,14 +42,21 @@ Objective-C++ bridge.
 - **Removing:** the dialog always distinguishes "Remove Transfer Only" from
   "Remove and Delete Files".
 - **History:** kept until you clear it.
-- **Themes:** System, Light, Dark, Midnight, OLED Black and Custom. Custom
+- **Themes:** System, Light, Dark, Midnight, OLED Black, Aurora, Sunset,
+  Candy and Custom. Every theme has a gradient that colors progress rings and
+  bars, icons, buttons and an optional animated ambient background (slowly
+  drifting color blooms). A custom accent derives its own gradient. Custom
   accent, background, card and text colors use color pickers. Corner radius
   and density (compact/comfortable) are adjustable. A contrast warning appears
   for hard-to-read custom colors.
+- **Motion:** springy progress, numeric text transitions, pulsing status
+  symbols, a radar animation while magnet metadata is fetched, haptics on tab
+  and theme changes. All of it respects **Reduce Motion**, and the animated
+  background pauses when the app is inactive or the setting is off.
 - **Live Activity** on the Lock Screen and in the Dynamic Island while
   downloads are active: overall progress, download/upload speed, time
-  remaining, and downloading/queued/seeding counts. It uses the theme's accent
-  color, hides torrent names while App Lock is on, can be turned off in
+  remaining, and downloading/queued/seeding counts. It uses the theme's
+  gradient, hides torrent names while App Lock is on, can be turned off in
   Settings, and tapping it opens the app.
 - **Notifications** for added, started, paused, resumed, completed, seeding
   started/stopped and errors, each toggleable. Permission is only requested
@@ -91,7 +100,9 @@ App/Sources/
   LiveActivity/               LiveActivityManager (ActivityKit, throttled updates)
   Network/                    NetworkMonitor (NWPathMonitor)
   App/                        App entry, AppDelegate, BackgroundCoordinator
-  Views/                      SwiftUI screens
+  Views/                      SwiftUI screens (Components/Effects.swift holds
+                              the animated building blocks: ambient background,
+                              glass cards, gradient bars and rings)
 App/Tests/                    AppState tests with a fake engine
 Shared/                       ActivityAttributes shared by the app and widget
 Widgets/                      Widget extension: Live Activity UI (Lock Screen,

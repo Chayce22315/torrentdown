@@ -49,9 +49,11 @@ struct RootView: View {
             } else if state.settings.appLockEnabled && scenePhase != .active {
                 // Hide content in the app switcher when the lock is on.
                 PrivacyCoverView()
+                    .environment(\.theme, theme)
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: security.isLocked)
+        .animation(.easeInOut(duration: 0.3), value: security.isLocked)
+        .sensoryFeedback(.selection, trigger: tab)
         .onChange(of: state.requestedTab) { _, requested in
             guard let requested else { return }
             tab = requested
@@ -63,15 +65,27 @@ struct RootView: View {
 struct LockView: View {
     @EnvironmentObject private var security: SecurityManager
     @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
-            Rectangle().fill(.regularMaterial).ignoresSafeArea()
-            VStack(spacing: 20) {
-                Image(systemName: "lock.fill")
-                    .font(.system(size: 48, weight: .semibold))
-                    .foregroundStyle(theme.accent)
-                    .accessibilityHidden(true)
+            AmbientBackground()
+            Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()
+            VStack(spacing: 22) {
+                ZStack {
+                    PulseRings(colors: theme.gradientColors)
+                        .frame(width: 190, height: 190)
+                    Circle()
+                        .fill(theme.gradient)
+                        .frame(width: 104, height: 104)
+                        .shadow(color: (theme.gradientColors.last ?? .clear).opacity(0.5), radius: 18, y: 8)
+                    Image(systemName: security.isAuthenticating ? "faceid" : "lock.fill")
+                        .font(.system(size: 44, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .contentTransition(.symbolEffect(.replace))
+                        .symbolEffect(.pulse, options: .repeating, isActive: security.isAuthenticating && !reduceMotion)
+                }
+                .accessibilityHidden(true)
                 Text("torrentdown is locked")
                     .font(.title2.bold())
                 if let error = security.lastError {
@@ -85,10 +99,9 @@ struct LockView: View {
                     Task { await security.unlock() }
                 } label: {
                     Label("Unlock", systemImage: "faceid")
-                        .frame(minWidth: 160)
+                        .frame(minWidth: 150)
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+                .buttonStyle(GradientButtonStyle(colors: theme.gradientColors))
                 .disabled(security.isAuthenticating)
             }
             .padding()
@@ -99,12 +112,15 @@ struct LockView: View {
 }
 
 struct PrivacyCoverView: View {
+    @Environment(\.theme) private var theme
+
     var body: some View {
         ZStack {
-            Rectangle().fill(.regularMaterial).ignoresSafeArea()
+            Rectangle().fill(theme.gradient).ignoresSafeArea()
+            Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()
             Image(systemName: "arrow.down.circle.fill")
-                .font(.system(size: 56))
-                .foregroundStyle(.secondary)
+                .font(.system(size: 64))
+                .foregroundStyle(.white)
                 .accessibilityHidden(true)
         }
     }

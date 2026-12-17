@@ -24,38 +24,16 @@ struct TransferDetailView: View {
         let snap = state.snapshot(for: record)
         return List {
             Section {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(record.name).font(.headline).foregroundStyle(theme.text)
-                    TransferProgressBar(progress: snap?.progress ?? record.lastKnownProgress,
-                                        tint: display.tint == .secondary ? theme.accent : display.tint)
-                    HStack {
-                        StatusBadge(state: display)
-                        Spacer()
-                        Text(Format.percent(snap?.progress ?? record.lastKnownProgress))
-                            .font(.subheadline.monospacedDigit())
-                    }
-                    if case .error(let message) = display {
-                        Text(message).font(.footnote).foregroundStyle(.red)
-                    } else if let error = record.lastError, !display.isActive {
-                        Text(error).font(.footnote).foregroundStyle(.red)
-                    }
-                }
-                .padding(.vertical, 4)
-                .themedRow(theme)
+                TransferHero(record: record, display: display, snapshot: snap)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+                    .listRowBackground(Color.clear)
             }
 
             actionsSection(record, display: display)
 
             Section("Transfer") {
-                if display.isActive, let snap {
-                    LabeledContent("Download Speed", value: Format.rate(snap.downloadRate))
-                    LabeledContent("Upload Speed", value: Format.rate(snap.uploadRate))
-                }
                 LabeledContent("Downloaded", value: snap.map { Format.bytes($0.totalDownloaded) } ?? "—")
                 LabeledContent("Uploaded", value: snap.map { Format.bytes($0.totalUploaded) } ?? "—")
-                if let ratio = snap?.shareRatio {
-                    LabeledContent("Share Ratio", value: ratio.formatted(.number.precision(.fractionLength(2))))
-                }
                 if let snap, snap.hasMetadata {
                     LabeledContent("Selected Size", value: Format.bytes(snap.totalWanted))
                     LabeledContent("Remaining", value: Format.bytes(snap.remainingBytes))
@@ -66,8 +44,6 @@ struct TransferDetailView: View {
 
             Section("Swarm") {
                 if let snap, state.engineRunning {
-                    LabeledContent("Peers", value: "\(snap.peers) connected")
-                    LabeledContent("Seeds", value: "\(snap.seeds) connected")
                     LabeledContent("Known Peers", value: "\(snap.connectCandidates)")
                     if snap.swarmSeeds >= 0 || snap.swarmPeers >= 0 {
                         LabeledContent("Tracker Reports",
@@ -85,12 +61,14 @@ struct TransferDetailView: View {
                 NavigationLink {
                     TransferFilesView(recordID: record.id)
                 } label: {
-                    Label("Files", systemImage: "doc.on.doc")
+                    Label { Text("Files") } icon: { IconTile(systemImage: "doc.on.doc.fill", colors: [.blue, .indigo]) }
                 }
                 NavigationLink {
                     TrackersView(recordID: record.id)
                 } label: {
-                    Label("Trackers", systemImage: "antenna.radiowaves.left.and.right")
+                    Label { Text("Trackers") } icon: {
+                        IconTile(systemImage: "antenna.radiowaves.left.and.right", colors: [.orange, .pink])
+                    }
                 }
                 NavigationLink {
                     TransferLimitsView(recordID: record.id, download: record.downloadLimit, upload: record.uploadLimit)
@@ -98,7 +76,7 @@ struct TransferDetailView: View {
                     LabeledContent {
                         Text(limitSummary(record))
                     } label: {
-                        Label("Bandwidth Limits", systemImage: "speedometer")
+                        Label { Text("Bandwidth Limits") } icon: { IconTile(systemImage: "speedometer", colors: [.green, .teal]) }
                     }
                 }
                 LabeledContent("Added", value: record.addedAt.formatted(date: .abbreviated, time: .shortened))
@@ -119,18 +97,18 @@ struct TransferDetailView: View {
                 if let data = state.torrentFileForExport(record.id) {
                     ShareLink(item: TorrentExport(data: data, name: record.name),
                               preview: SharePreview("\(record.name).torrent")) {
-                        Label("Share .torrent File", systemImage: "square.and.arrow.up")
+                        Label { Text("Share .torrent File") } icon: { IconTile(systemImage: "square.and.arrow.up", colors: Palette.download) }
                     }
                 }
                 if case .magnet(let uri) = record.source {
                     ShareLink(item: uri) {
-                        Label("Share Magnet Link", systemImage: "link")
+                        Label { Text("Share Magnet Link") } icon: { IconTile(systemImage: "link", colors: [.indigo, .purple]) }
                     }
                 }
                 Button(role: .destructive) {
                     pendingRemoval = record
                 } label: {
-                    Label("Remove Transfer…", systemImage: "trash")
+                    Label { Text("Remove Transfer…") } icon: { IconTile(systemImage: "trash.fill", colors: Palette.danger) }
                 }
             }
             .themedRow(theme)
@@ -150,30 +128,40 @@ struct TransferDetailView: View {
                 Button {
                     state.pendingImport = .chooseFiles(recordID: record.id)
                 } label: {
-                    Label("Choose Files to Download", systemImage: "checklist")
+                    Label { Text("Choose Files to Download") } icon: { IconTile(systemImage: "checklist", colors: Palette.warning) }
                 }
             case .active, .queued:
                 if record.isComplete {
                     Button { state.stopSeeding(record.id) } label: {
-                        Label("Stop Seeding", systemImage: "stop.circle")
+                        Label { Text("Stop Seeding") } icon: { IconTile(systemImage: "stop.fill", colors: Palette.danger) }
                     }
                     Text("Seeding continues until you stop it. iOS pauses all transfers when torrentdown is in the background for more than a short time.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } else {
-                    Button { state.pause(record.id) } label: { Label("Pause", systemImage: "pause.circle") }
+                    Button { state.pause(record.id) } label: {
+                        Label { Text("Pause") } icon: { IconTile(systemImage: "pause.fill", colors: [.orange, .yellow]) }
+                    }
                     if record.intent == .queued {
-                        Button { state.forceStart(record.id) } label: { Label("Start Now", systemImage: "bolt.circle") }
+                        Button { state.forceStart(record.id) } label: {
+                            Label { Text("Start Now") } icon: { IconTile(systemImage: "bolt.fill", colors: [.yellow, .orange]) }
+                        }
                     }
                 }
             case .paused:
-                Button { state.resume(record.id) } label: { Label("Resume", systemImage: "play.circle") }
-                Button { state.forceStart(record.id) } label: { Label("Start Now (Skip Queue)", systemImage: "bolt.circle") }
+                Button { state.resume(record.id) } label: {
+                    Label { Text("Resume") } icon: { IconTile(systemImage: "play.fill", colors: Palette.upload) }
+                }
+                Button { state.forceStart(record.id) } label: {
+                    Label { Text("Start Now (Skip Queue)") } icon: { IconTile(systemImage: "bolt.fill", colors: [.yellow, .orange]) }
+                }
             case .seedingStopped:
-                Button { state.resume(record.id) } label: { Label("Resume Seeding", systemImage: "arrow.up.circle") }
+                Button { state.resume(record.id) } label: {
+                    Label { Text("Resume Seeding") } icon: { IconTile(systemImage: "arrow.up", colors: Palette.upload) }
+                }
             }
             Button { state.reannounce(record.id) } label: {
-                Label("Ask Trackers for Peers", systemImage: "arrow.clockwise")
+                Label { Text("Ask Trackers for Peers") } icon: { IconTile(systemImage: "arrow.clockwise", colors: [.cyan, .blue]) }
             }
             .disabled(!state.engineRunning || !record.wantsEngineRunning)
         }
@@ -195,6 +183,83 @@ struct TransferDetailView: View {
     }
 }
 
+/// Big progress ring, name and live stat tiles at the top of a transfer's details.
+private struct TransferHero: View {
+    @EnvironmentObject private var state: AppState
+    @Environment(\.theme) private var theme
+    let record: TransferRecord
+    let display: TransferDisplayState
+    let snapshot: TransferSnapshot?
+
+    var body: some View {
+        let progress = snapshot?.progress ?? record.lastKnownProgress
+        let colors = display.gradientColors
+        VStack(spacing: 16) {
+            ZStack {
+                Circle()
+                    .fill(RadialGradient(colors: [colors[0].opacity(0.28), .clear], center: .center,
+                                         startRadius: 10, endRadius: 110))
+                ProgressRing(progress: progress, colors: colors, lineWidth: 13, isActive: display.isActive)
+                    .padding(18)
+                VStack(spacing: 6) {
+                    Text(Format.percent(progress))
+                        .font(.system(size: 38, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom))
+                        .contentTransition(.numericText())
+                    StatusBadge(state: display)
+                }
+            }
+            .frame(width: 210, height: 210)
+            .animation(.snappy, value: progress)
+
+            Text(record.name)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(theme.text)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal)
+            if case .error(let message) = display {
+                Text(message).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
+            } else if let error = record.lastError, !display.isActive {
+                Text(error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
+            }
+
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                StatTile(title: "Download", value: rate(\.downloadRate), systemImage: "arrow.down", colors: Palette.download)
+                StatTile(title: "Upload", value: rate(\.uploadRate), systemImage: "arrow.up", colors: Palette.upload)
+                StatTile(title: "Time Left", value: eta, systemImage: "timer", colors: [.orange, .yellow])
+                StatTile(title: "Share Ratio", value: ratio, systemImage: "arrow.triangle.2.circlepath",
+                         colors: [.purple, .pink])
+                StatTile(title: "Peers", value: count(\.peers), systemImage: "person.2.fill", colors: [.indigo, .blue])
+                StatTile(title: "Seeds", value: count(\.seeds), systemImage: "leaf.fill", colors: [.teal, .mint])
+            }
+            .padding(.horizontal, 16)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var live: TransferSnapshot? {
+        display.isActive && state.engineRunning ? snapshot : nil
+    }
+
+    private func rate(_ keyPath: KeyPath<TransferSnapshot, Int64>) -> String {
+        live.map { Format.rate($0[keyPath: keyPath]) } ?? "—"
+    }
+
+    private func count(_ keyPath: KeyPath<TransferSnapshot, Int>) -> String {
+        live.map { "\($0[keyPath: keyPath])" } ?? "—"
+    }
+
+    private var eta: String {
+        if display == .seeding || display == .seedingStopped { return "Done" }
+        guard display == .downloading, let seconds = snapshot?.estimatedTimeRemaining else { return "—" }
+        return Format.duration(seconds)
+    }
+
+    private var ratio: String {
+        snapshot?.shareRatio.map { $0.formatted(.number.precision(.fractionLength(2))) } ?? "—"
+    }
+}
+
 /// Transferable wrapper so a .torrent can be shared with a proper filename.
 struct TorrentExport: Transferable {
     let data: Data
@@ -212,6 +277,7 @@ struct TorrentExport: Transferable {
 
 struct TransferLimitsView: View {
     @EnvironmentObject private var state: AppState
+    @Environment(\.theme) private var theme
     let recordID: UUID
     @State private var download: Int
     @State private var upload: Int
@@ -230,7 +296,9 @@ struct TransferLimitsView: View {
             } footer: {
                 Text("Per-transfer limits apply in addition to the global limits in Settings. Leave empty for unlimited.")
             }
+            .themedRow(theme)
         }
+        .themedBackground()
         .navigationTitle("Bandwidth Limits")
         .onDisappear {
             state.setLimits(recordID, download: download, upload: upload)

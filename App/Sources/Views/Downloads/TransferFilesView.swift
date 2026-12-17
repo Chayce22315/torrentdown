@@ -15,7 +15,8 @@ struct TransferFilesView: View {
     var body: some View {
         List {
             if !loaded {
-                HStack { Spacer(); ProgressView(); Spacer() }
+                HStack { Spacer(); ProgressView().tint(theme.accent); Spacer() }
+                    .listRowBackground(Color.clear)
             } else if files.isEmpty {
                 EmptyStateView(title: "No File List Yet", systemImage: "doc.questionmark",
                                message: state.engineRunning
@@ -27,7 +28,16 @@ struct TransferFilesView: View {
                         row(file)
                     }
                 } header: {
-                    Text("\(files.filter { $0.isSelected && !$0.isPadding }.count) of \(files.filter { !$0.isPadding }.count) selected")
+                    let visible = files.filter { !$0.isPadding }
+                    let total = visible.reduce(Int64(0)) { $0 + $1.size }
+                    let done = visible.reduce(Int64(0)) { $0 + $1.downloaded }
+                    VStack(alignment: .leading, spacing: 8) {
+                        GradientProgressBar(progress: total > 0 ? Double(done) / Double(total) : 0,
+                                            colors: theme.gradientColors, height: 6)
+                            .animation(.smooth, value: done)
+                        Text("\(visible.filter(\.isSelected).count) of \(visible.count) selected")
+                    }
+                    .textCase(nil)
                 } footer: {
                     Text("Turning a file off stops downloading it. Data already downloaded stays on disk.")
                 }
@@ -58,17 +68,26 @@ struct TransferFilesView: View {
     }
 
     private func row(_ file: EngineFile) -> some View {
-        HStack(alignment: .center, spacing: 12) {
+        let kind = FileKind(url: URL(fileURLWithPath: file.name))
+        let complete = file.progress >= 1
+        return HStack(alignment: .center, spacing: 12) {
+            IconTile(systemImage: complete ? "checkmark" : kind.symbol,
+                     colors: complete ? Palette.upload : kind.colors, size: 34)
+                .opacity(file.isSelected ? 1 : 0.45)
+                .animation(.snappy, value: complete)
             Toggle(isOn: Binding(get: { file.isSelected }, set: { setSelected(file, $0) })) {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 5) {
                     Text(file.name).lineLimit(2)
-                    ProgressView(value: file.progress)
-                        .tint(file.progress >= 1 ? .green : theme.accent)
+                    GradientProgressBar(progress: file.progress,
+                                        colors: complete ? Palette.upload : theme.gradientColors,
+                                        height: 5)
                     Text("\(Format.bytes(file.downloaded)) of \(Format.bytes(file.size))")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
+                        .contentTransition(.numericText())
                 }
             }
+            .tint(theme.accent)
         }
         .contextMenu {
             if file.progress >= 1, let url = fileURL(file) {
@@ -137,18 +156,29 @@ struct TrackersView: View {
                         .foregroundStyle(.secondary)
                 }
                 ForEach(trackers) { tracker in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(tracker.url).font(.callout.monospaced()).lineLimit(2).textSelection(.enabled)
-                        HStack(spacing: 6) {
-                            Image(systemName: icon(tracker.state)).foregroundStyle(color(tracker.state))
-                                .accessibilityHidden(true)
-                            Text(label(tracker.state)).font(.caption.bold()).foregroundStyle(color(tracker.state))
-                            if let seeds = tracker.seeds, let peers = tracker.peers {
-                                Text("· \(seeds) seeds, \(peers) peers").font(.caption).foregroundStyle(.secondary)
+                    HStack(alignment: .top, spacing: 12) {
+                        Image(systemName: icon(tracker.state))
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(.white)
+                            .symbolEffect(.pulse, options: .repeating, isActive: tracker.state == .updating)
+                            .frame(width: 32, height: 32)
+                            .background(LinearGradient(colors: colors(tracker.state),
+                                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                                        in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(tracker.url).font(.callout.monospaced()).lineLimit(2).textSelection(.enabled)
+                            HStack(spacing: 6) {
+                                Text(label(tracker.state))
+                                    .font(.caption.bold())
+                                    .foregroundStyle(colors(tracker.state)[0])
+                                if let seeds = tracker.seeds, let peers = tracker.peers {
+                                    Text("· \(seeds) seeds, \(peers) peers").font(.caption).foregroundStyle(.secondary)
+                                }
                             }
-                        }
-                        if let message = tracker.message, !message.isEmpty {
-                            Text(message).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                            if let message = tracker.message, !message.isEmpty {
+                                Text(message).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                            }
                         }
                     }
                     .themedRow(theme)
@@ -190,7 +220,11 @@ struct TrackersView: View {
                 Button {
                     state.reannounce(recordID)
                 } label: {
-                    Label("Announce Now", systemImage: "arrow.clockwise")
+                    Label {
+                        Text("Announce Now")
+                    } icon: {
+                        IconTile(systemImage: "dot.radiowaves.left.and.right", colors: theme.gradientColors, size: 28)
+                    }
                 }
                 .disabled(!state.engineRunning)
             }
@@ -230,12 +264,12 @@ struct TrackersView: View {
         }
     }
 
-    private func color(_ s: TrackerStatus.State) -> Color {
+    private func colors(_ s: TrackerStatus.State) -> [Color] {
         switch s {
-        case .working: return .green
-        case .updating: return .blue
-        case .error: return .red
-        case .notContacted: return .secondary
+        case .working: return Palette.upload
+        case .updating: return Palette.download
+        case .error: return Palette.danger
+        case .notContacted: return Palette.neutral
         }
     }
 

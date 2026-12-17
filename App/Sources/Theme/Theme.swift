@@ -20,6 +20,24 @@ struct Theme: Equatable {
     var secondaryText: Color { palette.text.map { Color(rgba: $0).opacity(0.68) } ?? Color.secondary }
     var usesCustomBackground: Bool { palette.background != nil }
 
+    /// Two or three theme colors used for gradients, progress and the ambient background.
+    var gradientColors: [Color] {
+        let colors = palette.gradient.map(Color.init(rgba:))
+        return colors.count >= 2 ? colors : [accent, accent.opacity(0.7)]
+    }
+
+    /// Diagonal theme gradient for fills.
+    var gradient: LinearGradient {
+        LinearGradient(colors: gradientColors, startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
+    /// Left-to-right theme gradient for bars and text.
+    var horizontalGradient: LinearGradient {
+        LinearGradient(colors: gradientColors, startPoint: .leading, endPoint: .trailing)
+    }
+
+    var animatesBackground: Bool { settings.animatedBackground }
+
     var colorScheme: ColorScheme? {
         switch palette.scheme {
         case .system: return nil
@@ -60,39 +78,47 @@ extension RGBAColor {
     }
 }
 
-/// Applies the theme's background behind lists and scroll views.
+/// Puts the theme's animated color glow behind lists, forms and scroll views.
 struct ThemedBackground: ViewModifier {
-    @Environment(\.theme) private var theme
-
     func body(content: Content) -> some View {
-        if theme.usesCustomBackground {
-            content
-                .scrollContentBackground(.hidden)
-                .background(theme.background.ignoresSafeArea())
-        } else {
-            content
-        }
+        content
+            .scrollContentBackground(.hidden)
+            .background { AmbientBackground() }
     }
 }
 
-/// Card container used throughout the app.
+/// Glass card container used throughout the app.
 struct CardStyle: ViewModifier {
     @Environment(\.theme) private var theme
+    var colors: [Color]?
 
     func body(content: Content) -> some View {
         content
             .padding(theme.cardPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.card, in: RoundedRectangle(cornerRadius: theme.cornerRadius, style: .continuous))
+            .background { GlassCardBackground(colors: colors ?? theme.gradientColors, highlighted: colors != nil) }
+    }
+}
+
+/// Translucent list row background so the ambient glow shows through.
+struct ThemedRowBackground: View {
+    let theme: Theme
+
+    var body: some View {
+        if theme.usesCustomBackground {
+            theme.card.opacity(0.88)
+        } else {
+            Rectangle().fill(.regularMaterial)
+        }
     }
 }
 
 extension View {
     func themedBackground() -> some View { modifier(ThemedBackground()) }
-    func cardStyle() -> some View { modifier(CardStyle()) }
+    func cardStyle(colors: [Color]? = nil) -> some View { modifier(CardStyle(colors: colors)) }
 
-    /// Applies list row colors for custom themes.
+    /// Applies the translucent row background used by every themed list.
     func themedRow(_ theme: Theme) -> some View {
-        listRowBackground(theme.usesCustomBackground ? theme.card : nil)
+        listRowBackground(ThemedRowBackground(theme: theme))
     }
 }

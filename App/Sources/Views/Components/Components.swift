@@ -28,6 +28,16 @@ enum Format {
     }
 }
 
+/// Fixed color pairs for things that aren't tied to the theme.
+enum Palette {
+    static let download: [Color] = [.blue, .cyan]
+    static let upload: [Color] = [.green, .mint]
+    static let queue: [Color] = [.purple, .pink]
+    static let warning: [Color] = [.orange, .pink]
+    static let danger: [Color] = [.red, .pink]
+    static let neutral: [Color] = [Color(uiColor: .systemGray), Color(uiColor: .systemGray3)]
+}
+
 extension TransferDisplayState {
     var symbol: String {
         switch self {
@@ -47,42 +57,63 @@ extension TransferDisplayState {
         }
     }
 
-    var tint: Color {
+    /// Two colors that identify the state everywhere (rings, bars, chips).
+    var gradientColors: [Color] {
         switch self {
-        case .downloading, .fetchingMetadata, .checking: return .blue
-        case .seeding, .seedingStopped: return .green
-        case .error, .engineUnavailable: return .red
-        case .waitingForNetwork, .awaitingSelection: return .orange
-        case .paused, .queued, .starting, .searchingForPeers: return .secondary
+        case .downloading: return Palette.download
+        case .fetchingMetadata: return [.indigo, .purple]
+        case .checking: return [.teal, .cyan]
+        case .starting: return [.cyan, .blue]
+        case .searchingForPeers: return [.orange, .yellow]
+        case .seeding: return Palette.upload
+        case .seedingStopped: return [.mint, .green]
+        case .queued: return Palette.queue
+        case .paused: return Palette.neutral
+        case .awaitingSelection, .waitingForNetwork: return Palette.warning
+        case .error, .engineUnavailable: return Palette.danger
         }
     }
+
+    var tint: Color { gradientColors[0] }
 }
 
+/// Status chip whose icon pulses while the engine is working on the transfer.
 struct StatusBadge: View {
     let state: TransferDisplayState
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        Label(state.title, systemImage: state.symbol)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(state.tint)
-            .labelStyle(.titleAndIcon)
-            .lineLimit(1)
-            .accessibilityLabel("Status: \(state.title)")
+        let animate = state.isActive && !reduceMotion
+        HStack(spacing: 4) {
+            Image(systemName: state.symbol)
+                .symbolEffect(.pulse, options: .repeating, isActive: animate && state != .searchingForPeers)
+                .symbolEffect(.variableColor.iterative, options: .repeating, isActive: animate && state == .searchingForPeers)
+            Text(state.title)
+        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(state.tint)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(state.tint.opacity(0.15), in: Capsule())
+        .lineLimit(1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Status: \(state.title)")
     }
 }
 
+/// Progress bar colored by the transfer's state.
 struct TransferProgressBar: View {
     let progress: Double
-    let tint: Color
+    let colors: [Color]
+    var isActive = false
 
     var body: some View {
-        ProgressView(value: min(1, max(0, progress)))
-            .tint(tint)
-            .accessibilityLabel("Progress")
-            .accessibilityValue(Format.percent(progress))
+        GradientProgressBar(progress: progress, colors: colors, isActive: isActive)
     }
 }
 
+/// Friendly, animated placeholder for empty screens.
 struct EmptyStateView: View {
     let title: String
     let systemImage: String
@@ -90,17 +121,41 @@ struct EmptyStateView: View {
     var actionTitle: String?
     var action: (() -> Void)?
 
+    @Environment(\.theme) private var theme
+
     var body: some View {
-        ContentUnavailableView {
-            Label(title, systemImage: systemImage)
-        } description: {
+        VStack(spacing: 16) {
+            FloatingOrb(systemImage: systemImage, colors: theme.gradientColors, size: 92)
+                .padding(.bottom, 6)
+            Text(title)
+                .font(.title2.bold())
+                .foregroundStyle(theme.text)
+                .multilineTextAlignment(.center)
             Text(message)
-        } actions: {
+                .font(.callout)
+                .foregroundStyle(theme.secondaryText)
+                .multilineTextAlignment(.center)
             if let actionTitle, let action {
-                Button(actionTitle, action: action)
-                    .buttonStyle(.borderedProminent)
+                Button(action: action) {
+                    Text(actionTitle)
+                }
+                .buttonStyle(GradientButtonStyle(colors: theme.gradientColors))
+                .padding(.top, 6)
             }
         }
+        .padding(.horizontal, 28)
+        .padding(.vertical, 32)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+extension AppState {
+    /// Whether `EngineStatusBanner` has something to say.
+    var showsStatusBanner: Bool {
+        if !engineRunning { return true }
+        if case .blocked = networkDecision, hasActiveTransfers { return true }
+        return false
     }
 }
 
@@ -111,43 +166,91 @@ struct EngineStatusBanner: View {
 
     var body: some View {
         if !state.engineRunning {
-            banner(icon: "exclamationmark.triangle.fill", color: .red, title: "Torrent engine not running",
+            banner(icon: "exclamationmark.triangle.fill", colors: Palette.danger, title: "Torrent engine not running",
                    message: state.engineMessage ?? "Transfers cannot run.")
         } else if case .blocked(let reason) = state.networkDecision, state.hasActiveTransfers {
-            banner(icon: "wifi.slash", color: .orange, title: "Transfers paused", message: reason.message
+            banner(icon: "wifi.slash", colors: Palette.warning, title: "Transfers paused", message: reason.message
                    + (reason == .offline ? "" : ". Change this in Settings › Network."))
         }
     }
 
-    private func banner(icon: String, color: Color, title: String, message: String) -> some View {
+    private func banner(icon: String, colors: [Color], title: String, message: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon)
-                .foregroundStyle(color)
-                .font(.title3)
-                .accessibilityHidden(true)
+            IconTile(systemImage: icon, colors: colors, size: 34)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.subheadline.bold())
+                Text(title).font(.subheadline.bold()).foregroundStyle(theme.text)
                 Text(message).font(.footnote).foregroundStyle(theme.secondaryText)
             }
         }
-        .cardStyle()
+        .cardStyle(colors: colors)
+        .transition(.move(edge: .top).combined(with: .opacity))
         .accessibilityElement(children: .combine)
     }
 }
 
+/// Download and upload speed chips that roll their digits as values change.
 struct SpeedSummary: View {
     let down: Int64
     let up: Int64
 
     var body: some View {
         HStack(spacing: 12) {
-            Label(Format.rate(down), systemImage: "arrow.down")
-            Label(Format.rate(up), systemImage: "arrow.up")
+            SpeedChip(value: Format.rate(down), systemImage: "arrow.down", colors: Palette.download)
+            SpeedChip(value: Format.rate(up), systemImage: "arrow.up", colors: Palette.upload)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Download \(Format.rate(down)), upload \(Format.rate(up))")
+    }
+}
+
+struct SpeedChip: View {
+    let value: String
+    let systemImage: String
+    let colors: [Color]
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: systemImage)
+                .font(.caption2.weight(.heavy))
+                .foregroundStyle(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom))
+            Text(value)
+                .contentTransition(.numericText())
         }
         .font(.caption.monospacedDigit())
         .foregroundStyle(.secondary)
+        .animation(.snappy, value: value)
+    }
+}
+
+/// Small colored statistic block (icon, value, caption).
+struct StatTile: View {
+    let title: String
+    let value: String
+    let systemImage: String
+    let colors: [Color]
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            IconTile(systemImage: systemImage, colors: colors, size: 28)
+            Text(value)
+                .font(.headline.monospacedDigit())
+                .foregroundStyle(theme.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .contentTransition(.numericText())
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(theme.secondaryText)
+                .lineLimit(1)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { GlassCardBackground(colors: colors) }
+        .animation(.snappy, value: value)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Download \(Format.rate(down)), upload \(Format.rate(up))")
+        .accessibilityLabel("\(title): \(value)")
     }
 }
 

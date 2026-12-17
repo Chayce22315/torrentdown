@@ -44,11 +44,50 @@ public struct RGBAColor: Codable, Equatable, Hashable, Sendable {
         return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
     }
 
+    /// The same color rotated around the HSV hue wheel; saturation, value and alpha are kept.
+    public func shiftingHue(by degrees: Double) -> RGBAColor {
+        let maxC = max(red, green, blue), minC = min(red, green, blue)
+        let delta = maxC - minC
+        var hue: Double = 0
+        if delta > 0 {
+            if maxC == red {
+                hue = 60 * ((green - blue) / delta).truncatingRemainder(dividingBy: 6)
+            } else if maxC == green {
+                hue = 60 * ((blue - red) / delta + 2)
+            } else {
+                hue = 60 * ((red - green) / delta + 4)
+            }
+        }
+        let saturation = maxC == 0 ? 0 : delta / maxC
+        let value = maxC
+
+        var h = (hue + (degrees.isFinite ? degrees : 0)).truncatingRemainder(dividingBy: 360)
+        if h < 0 { h += 360 }
+        let c = value * saturation
+        let x = c * (1 - abs((h / 60).truncatingRemainder(dividingBy: 2) - 1))
+        let m = value - c
+        let rgb: (Double, Double, Double)
+        if h < 60 {
+            rgb = (c, x, 0)
+        } else if h < 120 {
+            rgb = (x, c, 0)
+        } else if h < 180 {
+            rgb = (0, c, x)
+        } else if h < 240 {
+            rgb = (0, x, c)
+        } else if h < 300 {
+            rgb = (x, 0, c)
+        } else {
+            rgb = (c, 0, x)
+        }
+        return RGBAColor(red: rgb.0 + m, green: rgb.1 + m, blue: rgb.2 + m, alpha: alpha)
+    }
+
     private static func clamp(_ v: Double) -> Double { v.isFinite ? min(1, max(0, v)) : 0 }
 }
 
 public enum ThemePreset: String, Codable, CaseIterable, Sendable, Identifiable {
-    case system, light, dark, midnight, oledBlack, custom
+    case system, light, dark, midnight, oledBlack, aurora, sunset, candy, custom
 
     public var id: String { rawValue }
 
@@ -59,6 +98,9 @@ public enum ThemePreset: String, Codable, CaseIterable, Sendable, Identifiable {
         case .dark: return "Dark"
         case .midnight: return "Midnight"
         case .oledBlack: return "OLED Black"
+        case .aurora: return "Aurora"
+        case .sunset: return "Sunset"
+        case .candy: return "Candy"
         case .custom: return "Custom"
         }
     }
@@ -81,6 +123,8 @@ public struct ThemePalette: Equatable, Sendable {
     public var background: RGBAColor?
     public var card: RGBAColor?
     public var text: RGBAColor?
+    /// Colors for gradients, progress and the animated background. Always at least two.
+    public var gradient: [RGBAColor]
 }
 
 public struct ThemeSettings: Codable, Equatable, Sendable {
@@ -93,14 +137,20 @@ public struct ThemeSettings: Codable, Equatable, Sendable {
     public var customText: RGBAColor
     public var cornerRadius: Double
     public var density: LayoutDensity
+    /// Slowly drifting color glow behind screens. Always still when the system asks to reduce motion.
+    public var animatedBackground: Bool
 
     public static let cornerRadiusRange: ClosedRange<Double> = 0...28
+
+    /// Blue, indigo and pink: the app's default gradient (matches the app icon).
+    public static let spectrum: [RGBAColor] = [RGBAColor(hex: "#0A84FF")!, RGBAColor(hex: "#7A5CFF")!,
+                                               RGBAColor(hex: "#FF3E9A")!]
 
     public init(preset: ThemePreset = .system, accent: RGBAColor? = nil, customIsDark: Bool = true,
                 customBackground: RGBAColor = RGBAColor(hex: "#101418")!,
                 customCard: RGBAColor = RGBAColor(hex: "#1C232B")!,
                 customText: RGBAColor = RGBAColor(hex: "#F2F5F8")!,
-                cornerRadius: Double = 14, density: LayoutDensity = .comfortable) {
+                cornerRadius: Double = 18, density: LayoutDensity = .comfortable, animatedBackground: Bool = true) {
         self.preset = preset
         self.accent = accent
         self.customIsDark = customIsDark
@@ -109,6 +159,7 @@ public struct ThemeSettings: Codable, Equatable, Sendable {
         self.customText = customText
         self.cornerRadius = min(Self.cornerRadiusRange.upperBound, max(Self.cornerRadiusRange.lowerBound, cornerRadius))
         self.density = density
+        self.animatedBackground = animatedBackground
     }
 
     public init(from decoder: Decoder) throws {
@@ -122,30 +173,62 @@ public struct ThemeSettings: Codable, Equatable, Sendable {
             customCard: (try? c.decodeIfPresent(RGBAColor.self, forKey: .customCard)) ?? d.customCard,
             customText: (try? c.decodeIfPresent(RGBAColor.self, forKey: .customText)) ?? d.customText,
             cornerRadius: (try? c.decodeIfPresent(Double.self, forKey: .cornerRadius)) ?? d.cornerRadius,
-            density: (try? c.decodeIfPresent(LayoutDensity.self, forKey: .density)) ?? d.density
+            density: (try? c.decodeIfPresent(LayoutDensity.self, forKey: .density)) ?? d.density,
+            animatedBackground: (try? c.decodeIfPresent(Bool.self, forKey: .animatedBackground)) ?? d.animatedBackground
         )
     }
 
     public var palette: ThemePalette {
         switch preset {
         case .system:
-            return ThemePalette(scheme: .system, accent: accent, background: nil, card: nil, text: nil)
+            return ThemePalette(scheme: .system, accent: accent, background: nil, card: nil, text: nil,
+                                gradient: Self.gradient(accent: accent, fallback: Self.spectrum))
         case .light:
-            return ThemePalette(scheme: .light, accent: accent, background: nil, card: nil, text: nil)
+            return ThemePalette(scheme: .light, accent: accent, background: nil, card: nil, text: nil,
+                                gradient: Self.gradient(accent: accent, fallback: Self.spectrum))
         case .dark:
-            return ThemePalette(scheme: .dark, accent: accent, background: nil, card: nil, text: nil)
+            return ThemePalette(scheme: .dark, accent: accent, background: nil, card: nil, text: nil,
+                                gradient: Self.gradient(accent: accent, fallback: Self.spectrum))
         case .midnight:
             return ThemePalette(scheme: .dark, accent: accent ?? RGBAColor(hex: "#8C9BFF"),
                                 background: RGBAColor(hex: "#0B1026"), card: RGBAColor(hex: "#161D3F"),
-                                text: RGBAColor(hex: "#E7EAF7"))
+                                text: RGBAColor(hex: "#E7EAF7"),
+                                gradient: Self.gradient(accent: accent, fallback: Self.colors("#8C9BFF", "#B18CFF", "#FF8CC6")))
         case .oledBlack:
             return ThemePalette(scheme: .dark, accent: accent ?? RGBAColor(hex: "#0A84FF"),
                                 background: RGBAColor(red: 0, green: 0, blue: 0), card: RGBAColor(hex: "#111111"),
-                                text: RGBAColor(red: 1, green: 1, blue: 1))
+                                text: RGBAColor(red: 1, green: 1, blue: 1),
+                                gradient: Self.gradient(accent: accent, fallback: Self.colors("#0A84FF", "#BF5AF2", "#FF2D55")))
+        case .aurora:
+            return ThemePalette(scheme: .dark, accent: accent ?? RGBAColor(hex: "#3EF0C0"),
+                                background: RGBAColor(hex: "#050B18"), card: RGBAColor(hex: "#0F1B2E"),
+                                text: RGBAColor(hex: "#E6F1FF"),
+                                gradient: Self.gradient(accent: accent, fallback: Self.colors("#3EF0C0", "#3A86FF", "#8E5CFF")))
+        case .sunset:
+            return ThemePalette(scheme: .dark, accent: accent ?? RGBAColor(hex: "#FF7A50"),
+                                background: RGBAColor(hex: "#1A0A12"), card: RGBAColor(hex: "#2A1220"),
+                                text: RGBAColor(hex: "#FFEFF3"),
+                                gradient: Self.gradient(accent: accent, fallback: Self.colors("#FFB443", "#FF6A5A", "#E0407B")))
+        case .candy:
+            return ThemePalette(scheme: .light, accent: accent ?? RGBAColor(hex: "#E8288F"),
+                                background: RGBAColor(hex: "#FFF4FA"), card: RGBAColor(hex: "#FFFFFF"),
+                                text: RGBAColor(hex: "#2B1838"),
+                                gradient: Self.gradient(accent: accent, fallback: Self.colors("#FF3EA5", "#A65BFF", "#3EB8FF")))
         case .custom:
             return ThemePalette(scheme: customIsDark ? .dark : .light, accent: accent,
-                                background: customBackground, card: customCard, text: customText)
+                                background: customBackground, card: customCard, text: customText,
+                                gradient: Self.gradient(accent: accent, fallback: Self.spectrum))
         }
+    }
+
+    /// An accent override drives the gradient (analogous hues), so a custom accent recolors everything.
+    static func gradient(accent: RGBAColor?, fallback: [RGBAColor]) -> [RGBAColor] {
+        guard let accent else { return fallback }
+        return [accent, accent.shiftingHue(by: 40), accent.shiftingHue(by: 80)]
+    }
+
+    private static func colors(_ hexes: String...) -> [RGBAColor] {
+        hexes.compactMap { RGBAColor(hex: $0) }
     }
 
     /// Custom text-on-card contrast below WCAG AA (4.5:1) is flagged in the editor.
