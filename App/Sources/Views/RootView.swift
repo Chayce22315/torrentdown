@@ -2,7 +2,7 @@ import SwiftUI
 import TorrentdownCore
 
 enum AppTab: Hashable {
-    case downloads, queue, files, settings
+    case downloads, queue, create, files, settings
 }
 
 struct RootView: View {
@@ -22,6 +22,9 @@ struct RootView: View {
                 .tabItem { Label("Queue", systemImage: "list.number") }
                 .tag(AppTab.queue)
                 .badge(state.queueRecords.filter { $0.intent == .queued }.count)
+            TorrentMakerView()
+                .tabItem { Label("Create", systemImage: "wand.and.stars") }
+                .tag(AppTab.create)
             FilesView()
                 .tabItem { Label("Files", systemImage: "folder") }
                 .tag(AppTab.files)

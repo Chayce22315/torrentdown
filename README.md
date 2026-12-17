@@ -16,13 +16,23 @@ Objective-C++ bridge.
   "Open in torrentdown", AirDrop, Files). Metadata preview and per-file
   selection come before anything downloads. Malformed links and files are
   rejected with a clear reason.
-- **Four tabs:** Downloads, Queue, Files, Settings.
+- **Five tabs:** Downloads, Queue, Create, Files, Settings.
 - **Transfers:** a live dashboard (total speeds, a sparkline of the last
   ~90 seconds, and downloading/queued/seeding counts) above glassy transfer
   cards with an animated progress ring, gradient progress bar, status chip and
   speeds. The detail screen leads with a large progress ring and stat tiles
   (speeds, ETA, ratio, peers, seeds), then totals and tracker status. You can
   pause, resume, force start, remove, inspect files and edit trackers.
+- **Torrent Maker (Create tab):** turn a file or folder into a v1 `.torrent`
+  and magnet link. Pick content from the app's folder (or long-press it in
+  the Files tab) or import it from the Files app. Options: trackers (one tier
+  each, validated), HTTP(S) web seeds, comment, source tag, private flag,
+  creation date and piece size (automatic: a power of two from 16 KiB to
+  16 MiB, aiming for about 1,500 pieces). Hashing streams one piece at a time
+  with an animated progress ring and can be cancelled. The result is saved to
+  `Documents/Created Torrents`, can be shared as a `.torrent` or magnet link,
+  and can be seeded in place. libtorrent re-checks the files before it starts
+  seeding.
 - **Queue:** a configurable number of simultaneous downloads. Queued
   transfers start automatically in manual order (drag to reorder). Sort by
   manual order, date, name, progress or speed.
@@ -76,6 +86,8 @@ Objective-C++ bridge.
 Packages/TorrentdownCore/     Pure Swift, unit-tested (swift test)
   Bencode, Hashing            bencode decoder with limits, SHA-1, base32, hex
   MagnetLink, TorrentPreview  magnet and .torrent parsing + validation
+  TorrentCreator              .torrent creation: scanning, streaming piece
+                              hashing, validation, round-trip through the parser
   Validation                  tracker URL validation, path sanitizing
   TransferModels              records (user intent), snapshots (engine state)
   TorrentEngine               engine protocol + request/config types
@@ -152,7 +164,7 @@ download.
 ### Tests
 
 ```bash
-# Core logic (parsing, validation, queue, sorting, network policy, settings, backup)
+# Core logic (parsing, torrent creation, validation, queue, sorting, network policy, settings, backup)
 cd Packages/TorrentdownCore && swift test
 
 # App state with a fake engine (simulator)
